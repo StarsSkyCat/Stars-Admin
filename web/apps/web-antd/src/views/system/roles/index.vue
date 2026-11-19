@@ -97,7 +97,7 @@ const columns: TableColumnsType<Role> = [
   { dataIndex: 'status', key: 'status', title: '状态', width: 80 },
   { dataIndex: 'sort', key: 'sort', title: '排序', width: 70 },
   { dataIndex: 'createdAt', key: 'createdAt', title: '创建时间', width: 175 },
-  { key: 'actions', title: '操作', width: 190 },
+  { key: 'actions', title: '操作', width: 265 },
 ];
 const selection = computed<TableProps<Role>['rowSelection']>(() => ({
   getCheckboxProps: (row) => ({ disabled: row.id === '1' }),
@@ -184,10 +184,16 @@ function remove(ids: string[]) {
 }
 
 function actions(row: Role): ActionItem[] {
-  return [
+  const items: ActionItem[] = [
     { onClick: () => detail(row), text: '详情' },
     { onClick: () => openEditor(row), text: '编辑' },
   ];
+  if (row.id !== '1')
+    items.push({
+      onClick: () => authorization.value?.open(row.id, 'menus'),
+      text: '设置权限',
+    });
+  return items;
 }
 
 function moreActions(row: Role): ActionItem[] {
@@ -195,10 +201,6 @@ function moreActions(row: Role): ActionItem[] {
   const next = row.status === 1 ? 2 : 1;
   const label = next === 1 ? '启用' : '停用';
   return [
-    {
-      onClick: () => authorization.value?.open(row.id, 'menus'),
-      text: '菜单授权',
-    },
     {
       onClick: () => authorization.value?.open(row.id, 'scope'),
       text: '数据范围',
@@ -220,7 +222,10 @@ function moreActions(row: Role): ActionItem[] {
 </script>
 
 <template>
-  <Page title="角色管理">
+  <Page
+    description="新增普通角色后，点击设置权限，再到用户管理分配角色。内置管理员无需逐项授权。"
+    title="角色管理"
+  >
     <Card class="mb-4"><SearchForm /></Card>
     <Card>
       <template #extra>
@@ -251,7 +256,7 @@ function moreActions(row: Role): ActionItem[] {
         :loading="loading"
         :pagination="false"
         :row-selection="selection"
-        :scroll="{ x: 1025 }"
+        :scroll="{ x: 1132 }"
         row-key="id"
       >
         <template #bodyCell="{ column, record, text }">

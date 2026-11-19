@@ -29,7 +29,7 @@ const loading = ref(false);
 const stale = ref(0);
 const title = computed(
   () =>
-    `${mode.value === 'menus' ? '菜单授权' : '数据范围'}${active.value ? ` · ${active.value.name}` : ''}`,
+    `${mode.value === 'menus' ? '菜单与按钮权限' : '数据范围'}${active.value ? ` · ${active.value.name}` : ''}`,
 );
 
 function menuNodes(
@@ -134,7 +134,7 @@ defineExpose({ open });
     <Alert
       v-if="mode === 'menus'"
       class="mb-3"
-      message="每个节点单独授权。用户和部门页面需同时拥有对应的列表权限。"
+      message="菜单和按钮逐项勾选。用户、部门页面需要对应的列表权限，文件页面需要任一文件操作权限。角色管理等全局管理页面仅管理员可访问。"
       show-icon
       type="info"
     />

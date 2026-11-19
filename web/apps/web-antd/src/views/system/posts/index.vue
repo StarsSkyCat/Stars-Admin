@@ -86,7 +86,10 @@ function input(values: PostInput): PostInput {
 </script>
 
 <template>
-  <Page title="岗位管理">
+  <Page
+    description="岗位用于记录任职信息。用户权限通过分配角色获得。"
+    title="岗位管理"
+  >
     <ResourceTable
       :columns="columns"
       :fields="fields"

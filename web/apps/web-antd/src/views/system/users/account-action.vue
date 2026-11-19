@@ -131,15 +131,23 @@ defineExpose({ open });
         placeholder="请输入新初始密码"
       />
     </template>
-    <Select
-      v-else
-      v-model:value="chosen"
-      :options="choices"
-      class="w-full"
-      mode="multiple"
-      option-filter-prop="label"
-      placeholder="请选择"
-      show-search
-    />
+    <template v-else>
+      <Alert
+        v-if="action === 'roles'"
+        class="mb-4"
+        message="用户继承所有已分配且启用角色的权限。菜单、按钮和数据范围在角色管理中设置。"
+        show-icon
+        type="info"
+      />
+      <Select
+        v-model:value="chosen"
+        :options="choices"
+        class="w-full"
+        mode="multiple"
+        option-filter-prop="label"
+        :placeholder="action === 'roles' ? '请选择角色' : '请选择岗位'"
+        show-search
+      />
+    </template>
   </Modal>
 </template>

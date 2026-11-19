@@ -136,7 +136,7 @@ const gridOptions: VxeGridProps<User> = {
       fixed: 'right',
       slots: { default: 'actions' },
       title: '操作',
-      width: 180,
+      width: canGrantRoles.value ? 224 : 180,
     },
   ],
   checkboxConfig: { checkMethod: ({ row }) => row.id !== '1' },
@@ -253,9 +253,19 @@ function remove(ids: string[]) {
 function actions(row: User): ActionItem[] {
   const items: ActionItem[] = [];
   if (allowed('get'))
-    items.push({ onClick: () => openDetail(row), text: '详情' });
+    items.push({ class: 'px-1', onClick: () => openDetail(row), text: '详情' });
   if (allowed('edit'))
-    items.push({ onClick: () => editor.value?.open(row), text: '编辑' });
+    items.push({
+      class: 'px-1',
+      onClick: () => editor.value?.open(row),
+      text: '编辑',
+    });
+  if (canGrantRoles.value)
+    items.push({
+      class: 'px-1',
+      onClick: () => accountAction.value?.open(row, 'roles'),
+      text: '分配角色',
+    });
   return items;
 }
 
@@ -276,11 +286,6 @@ function moreActions(row: User): ActionItem[] {
     items.push({
       onClick: () => accountAction.value?.open(row, 'password'),
       text: '重置密码',
-    });
-  if (canGrantRoles.value)
-    items.push({
-      onClick: () => accountAction.value?.open(row, 'roles'),
-      text: '分配角色',
     });
   if (canGrantPosts.value)
     items.push({
@@ -393,6 +398,7 @@ async function download() {
           :actions="actions(row)"
           :dropdown-actions="moreActions(row)"
           align="center"
+          class="gap-0"
           more-text="更多"
         />
       </template>
