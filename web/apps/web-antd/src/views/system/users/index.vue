@@ -136,7 +136,7 @@ const gridOptions: VxeGridProps<User> = {
       fixed: 'right',
       slots: { default: 'actions' },
       title: '操作',
-      width: 154,
+      width: 180,
     },
   ],
   checkboxConfig: { checkMethod: ({ row }) => row.id !== '1' },
@@ -392,7 +392,7 @@ async function download() {
         <VbenTableAction
           :actions="actions(row)"
           :dropdown-actions="moreActions(row)"
-          align="start"
+          align="center"
           more-text="更多"
         />
       </template>
