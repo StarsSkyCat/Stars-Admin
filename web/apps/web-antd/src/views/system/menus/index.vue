@@ -8,12 +8,11 @@ import type { Menu, MenuFilters } from '#/api/system/menus';
 import { computed, ref, shallowRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
-import { Page, useVbenDrawer, VbenTableAction } from '@vben/common-ui';
+import { Page, useVbenDrawer } from '@vben/common-ui';
 
 import {
   Alert,
   Button,
-  Card,
   Descriptions,
   DescriptionsItem,
   message,
@@ -33,6 +32,8 @@ import {
   listMenus,
   removeMenus,
 } from '#/api/system/menus';
+import ListPanel from '#/components/list-panel.vue';
+import RowActions from '#/components/row-actions.vue';
 import { systemPages } from '#/router/routes/modules/system';
 
 import { formatDate, showError, statusOptions } from '../shared';
@@ -90,7 +91,7 @@ const [SearchForm] = useVbenForm<MenuFilters>({
   ],
   submitButtonOptions: { content: '查询' },
   submitOnEnter: true,
-  wrapperClass: 'grid-cols-1 sm:grid-cols-3',
+  wrapperClass: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
 });
 const types = { 1: '目录', 2: '页面', 3: '按钮' } as const;
 const columns: TableColumnsType<Menu> = [
@@ -197,9 +198,13 @@ function moreActions(row: Menu): ActionItem[] {
 
 <template>
   <Page title="菜单管理">
-    <Card class="mb-4"><SearchForm /></Card>
-    <Card>
-      <template #extra>
+    <ListPanel>
+      <template #filters><SearchForm /></template>
+      <template #summary>
+        {{ filtered ? `找到 ${total} 个节点` : '菜单树' }}
+        <span v-if="selected.length"> · 已选 {{ selected.length }} 个</span>
+      </template>
+      <template #toolbar>
         <Space wrap>
           <Button :disabled="writing" type="primary" @click="openEditor()">
             新增菜单
@@ -217,7 +222,7 @@ function moreActions(row: Menu): ActionItem[] {
       <Alert
         v-if="listError"
         :message="listError"
-        class="mb-4"
+        class="mx-4 mb-4 sm:mx-6"
         show-icon
         type="error"
       />
@@ -232,7 +237,16 @@ function moreActions(row: Menu): ActionItem[] {
         row-key="id"
       >
         <template #bodyCell="{ column, record, text }">
-          <Tag v-if="column.key === 'type'">
+          <Tag
+            v-if="column.key === 'type'"
+            :color="
+              record.type === 3
+                ? 'default'
+                : record.type === 2
+                  ? 'blue'
+                  : 'cyan'
+            "
+          >
             {{ types[(record as Menu).type] }}
           </Tag>
           <Tag
@@ -246,27 +260,34 @@ function moreActions(row: Menu): ActionItem[] {
               record.type === 3 ? '—' : record.visible === 1 ? '显示' : '隐藏'
             }}
           </template>
-          <VbenTableAction
+          <RowActions
             v-else-if="column.key === 'actions'"
             :actions="actions(record as Menu)"
             :dropdown-actions="moreActions(record as Menu)"
-            align="start"
-            more-text="更多"
           />
+          <span v-else-if="column.key === 'name'" class="font-medium">{{
+            text
+          }}</span>
+          <span
+            v-else-if="column.key === 'path' || column.key === 'perm'"
+            v-text="text ?? '—'"
+            class="break-all font-mono text-xs text-muted-foreground"
+          ></span>
           <template v-else>{{ text ?? '—' }}</template>
         </template>
       </Table>
-      <Pagination
-        v-if="filtered"
-        :current="page"
-        :page-size="pageSize"
-        :page-size-options="['10', '20', '50', '100']"
-        :total="total"
-        class="mt-4 justify-end"
-        show-size-changer
-        @change="changePage"
-      />
-    </Card>
+      <template v-if="filtered" #footer>
+        <Pagination
+          :current="page"
+          :page-size="pageSize"
+          :page-size-options="['10', '20', '50', '100']"
+          :total="total"
+          class="justify-end"
+          show-size-changer
+          @change="changePage"
+        />
+      </template>
+    </ListPanel>
     <MenuEditor ref="editor" @saved="saved" />
     <Drawer title="菜单详情">
       <Alert v-if="detailError" :message="detailError" show-icon type="error" />

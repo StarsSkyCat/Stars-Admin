@@ -8,12 +8,7 @@ import type { User, UserFilters } from '#/api/system/users';
 
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 
-import {
-  Page,
-  useVbenDrawer,
-  useVbenModal,
-  VbenTableAction,
-} from '@vben/common-ui';
+import { Page, useVbenDrawer, useVbenModal } from '@vben/common-ui';
 
 import {
   Alert,
@@ -38,6 +33,7 @@ import {
   removeUsers,
   updateUserStatus,
 } from '#/api/system/users';
+import RowActions from '#/components/row-actions.vue';
 import { canAccess } from '#/router/access';
 import { useAuthStore } from '#/store';
 
@@ -112,6 +108,7 @@ const formOptions: VbenFormProps<UserFilters> = {
   ],
   submitButtonOptions: { content: '查询' },
   submitOnEnter: true,
+  wrapperClass: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4',
 };
 const gridOptions: VxeGridProps<User> = {
   columns: [
@@ -136,7 +133,7 @@ const gridOptions: VxeGridProps<User> = {
       fixed: 'right',
       slots: { default: 'actions' },
       title: '操作',
-      width: canGrantRoles.value ? 224 : 180,
+      width: canGrantRoles.value ? 228 : 188,
     },
   ],
   checkboxConfig: { checkMethod: ({ row }) => row.id !== '1' },
@@ -172,11 +169,13 @@ const gridOptions: VxeGridProps<User> = {
     response: { list: 'list', result: 'list', total: 'total' },
   },
   rowConfig: { keyField: 'id' },
+  stripe: true,
   toolbarConfig: { refresh: true },
 };
 
 const [Grid, grid] = useVbenVxeGrid<User, UserFilters>({
   formOptions,
+  gridClass: 'p-3 sm:p-4',
   gridOptions,
 });
 
@@ -253,18 +252,17 @@ function remove(ids: string[]) {
 function actions(row: User): ActionItem[] {
   const items: ActionItem[] = [];
   if (allowed('get'))
-    items.push({ class: 'px-1', onClick: () => openDetail(row), text: '详情' });
+    items.push({ onClick: () => openDetail(row), text: '详情' });
   if (allowed('edit'))
     items.push({
-      class: 'px-1',
       onClick: () => editor.value?.open(row),
       text: '编辑',
     });
   if (canGrantRoles.value)
     items.push({
-      class: 'px-1',
       onClick: () => accountAction.value?.open(row, 'roles'),
       text: '分配角色',
+      variant: 'secondary',
     });
   return items;
 }
@@ -363,14 +361,6 @@ async function download() {
           <Button v-if="allowed('add')" type="primary" @click="editor?.open()">
             新增用户
           </Button>
-          <Button
-            v-if="allowed('remove')"
-            :disabled="busy"
-            danger
-            @click="remove(grid.grid.getCheckboxRecords().map((row) => row.id))"
-          >
-            批量删除
-          </Button>
           <Upload
             v-if="allowed('import')"
             :before-upload="beforeImport"
@@ -381,6 +371,14 @@ async function download() {
           </Upload>
           <Button v-if="allowed('export')" :disabled="busy" @click="download">
             导出 Excel
+          </Button>
+          <Button
+            v-if="allowed('remove')"
+            :disabled="busy"
+            danger
+            @click="remove(grid.grid.getCheckboxRecords().map((row) => row.id))"
+          >
+            批量删除
           </Button>
         </Space>
       </template>
@@ -394,12 +392,10 @@ async function download() {
       </template>
       <template #createdAt="{ row }">{{ formatDate(row.createdAt) }}</template>
       <template #actions="{ row }">
-        <VbenTableAction
+        <RowActions
           :actions="actions(row)"
           :dropdown-actions="moreActions(row)"
           align="center"
-          class="gap-0"
-          more-text="更多"
         />
       </template>
     </Grid>

@@ -19,12 +19,11 @@ import type { Page, PageQuery } from '#/api/system/shared';
 
 import { computed, ref, shallowRef } from 'vue';
 
-import { useVbenDrawer, useVbenModal, VbenTableAction } from '@vben/common-ui';
+import { useVbenDrawer, useVbenModal } from '@vben/common-ui';
 
 import {
   Alert,
   Button,
-  Card,
   Descriptions,
   DescriptionsItem,
   message,
@@ -35,6 +34,8 @@ import {
 
 import { useVbenForm } from '#/adapter/form';
 import { errorText } from '#/api/errors';
+import ListPanel from '#/components/list-panel.vue';
+import RowActions from '#/components/row-actions.vue';
 
 import { confirmAction } from './resource-view';
 import { showError } from './shared';
@@ -96,7 +97,7 @@ const [SearchForm] = useVbenForm<Filters>({
   schema: props.searchFields ?? [],
   submitButtonOptions: { content: '查询' },
   submitOnEnter: true,
-  wrapperClass: 'grid-cols-1 sm:grid-cols-3',
+  wrapperClass: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
 });
 const [EditForm, form] = useVbenForm<Input>({
   commonConfig: { componentProps: { class: 'w-full' } },
@@ -141,6 +142,12 @@ const tableColumns = computed(() => [
     .map(({ key, title, width }) => ({ key, title, width: width ?? 150 })),
   { key: 'actions', title: '操作', width: 180 },
 ]);
+const scrollWidth = computed(() =>
+  tableColumns.value.reduce(
+    (width, column) => width + column.width,
+    props.resource.remove ? 32 : 0,
+  ),
+);
 const selection = computed<TableProps<Row>['rowSelection']>(() =>
   props.resource.remove
     ? {
@@ -221,9 +228,13 @@ function moreActions(row: Row): ActionItem[] {
 </script>
 
 <template>
-  <Card v-if="searchFields?.length" class="mb-4"><SearchForm /></Card>
-  <Card>
-    <template #extra>
+  <ListPanel>
+    <template v-if="searchFields?.length" #filters><SearchForm /></template>
+    <template #summary>
+      共 {{ total }} 条记录
+      {{ selected.length > 0 ? ` · 已选 ${selected.length} 条` : '' }}
+    </template>
+    <template #toolbar>
       <Space wrap>
         <Button
           v-if="resource.create && fields"
@@ -248,7 +259,7 @@ function moreActions(row: Row): ActionItem[] {
     <Alert
       v-if="listError"
       :message="listError"
-      class="mb-4"
+      class="mx-4 mb-4 sm:mx-6"
       show-icon
       type="error"
     />
@@ -258,16 +269,14 @@ function moreActions(row: Row): ActionItem[] {
       :loading="loading"
       :pagination="false"
       :row-selection="selection"
-      :scroll="{ x: 900 }"
+      :scroll="{ x: scrollWidth }"
       row-key="id"
     >
       <template #bodyCell="{ column, record }">
-        <VbenTableAction
+        <RowActions
           v-if="column.key === 'actions'"
           :actions="actions(record as Row)"
           :dropdown-actions="moreActions(record as Row)"
-          align="start"
-          more-text="更多"
         />
         <span v-else class="break-all">
           {{
@@ -278,16 +287,18 @@ function moreActions(row: Row): ActionItem[] {
         </span>
       </template>
     </Table>
-    <Pagination
-      :current="page"
-      :page-size="pageSize"
-      :page-size-options="['10', '20', '50', '100']"
-      :total="total"
-      class="mt-4 justify-end"
-      show-size-changer
-      @change="changePage"
-    />
-  </Card>
+    <template #footer>
+      <Pagination
+        :current="page"
+        :page-size="pageSize"
+        :page-size-options="['10', '20', '50', '100']"
+        :total="total"
+        class="justify-end"
+        show-size-changer
+        @change="changePage"
+      />
+    </template>
+  </ListPanel>
   <Editor
     :title="`${editing ? '编辑' : '新增'}${title}`"
     class="w-[min(620px,calc(100vw-24px))]"

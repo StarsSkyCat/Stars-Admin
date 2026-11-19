@@ -8,12 +8,11 @@ import type { Status } from '#/api/system/shared';
 
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue';
 
-import { Page, useVbenDrawer, VbenTableAction } from '@vben/common-ui';
+import { Page, useVbenDrawer } from '@vben/common-ui';
 
 import {
   Alert,
   Button,
-  Card,
   Descriptions,
   DescriptionsItem,
   message,
@@ -33,6 +32,8 @@ import {
   listDepartments,
   removeDepartments,
 } from '#/api/system/departments';
+import ListPanel from '#/components/list-panel.vue';
+import RowActions from '#/components/row-actions.vue';
 import { canAccess } from '#/router/access';
 import { useAuthStore } from '#/store';
 
@@ -118,7 +119,7 @@ const [SearchForm] = useVbenForm<Search>({
   ],
   submitButtonOptions: { content: '查询' },
   submitOnEnter: true,
-  wrapperClass: 'grid-cols-1 sm:grid-cols-3',
+  wrapperClass: 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3',
 });
 
 async function load() {
@@ -254,11 +255,13 @@ function moreActions(row: Department): ActionItem[] {
 
 <template>
   <Page title="部门管理">
-    <Card class="mb-4">
-      <SearchForm />
-    </Card>
-    <Card>
-      <template #extra>
+    <ListPanel>
+      <template #filters><SearchForm /></template>
+      <template #summary>
+        {{ filtered ? `找到 ${total} 个部门` : '部门树' }}
+        <span v-if="selected.length"> · 已选 {{ selected.length }} 个</span>
+      </template>
+      <template #toolbar>
         <Space wrap>
           <Button
             v-if="allowed('add')"
@@ -282,7 +285,7 @@ function moreActions(row: Department): ActionItem[] {
       <Alert
         v-if="listError"
         :message="listError"
-        class="mb-4"
+        class="mx-4 mb-4 sm:mx-6"
         show-icon
         type="error"
       />
@@ -304,28 +307,29 @@ function moreActions(row: Department): ActionItem[] {
           <template v-else-if="column.key === 'createdAt'">
             {{ formatDate(record.createdAt) }}
           </template>
-          <template v-else-if="column.key === 'actions'">
-            <VbenTableAction
-              :actions="actions(record as Department)"
-              :dropdown-actions="moreActions(record as Department)"
-              align="start"
-              more-text="更多"
-            />
-          </template>
+          <RowActions
+            v-else-if="column.key === 'actions'"
+            :actions="actions(record as Department)"
+            :dropdown-actions="moreActions(record as Department)"
+          />
+          <span v-else-if="column.key === 'name'" class="font-medium">{{
+            text
+          }}</span>
           <template v-else>{{ text ?? '—' }}</template>
         </template>
       </Table>
-      <Pagination
-        v-if="filtered"
-        :current="page"
-        :page-size="pageSize"
-        :page-size-options="['10', '20', '50', '100']"
-        :total="total"
-        class="mt-4 justify-end"
-        show-size-changer
-        @change="changePage"
-      />
-    </Card>
+      <template v-if="filtered" #footer>
+        <Pagination
+          :current="page"
+          :page-size="pageSize"
+          :page-size-options="['10', '20', '50', '100']"
+          :total="total"
+          class="justify-end"
+          show-size-changer
+          @change="changePage"
+        />
+      </template>
+    </ListPanel>
 
     <DepartmentEditor ref="editor" :departments="options" @saved="load" />
     <Drawer title="部门详情">

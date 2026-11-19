@@ -7,12 +7,11 @@ import type { Role, RoleFilters } from '#/api/system/roles';
 
 import { computed, ref, shallowRef } from 'vue';
 
-import { Page, useVbenDrawer, VbenTableAction } from '@vben/common-ui';
+import { Page, useVbenDrawer } from '@vben/common-ui';
 
 import {
   Alert,
   Button,
-  Card,
   Descriptions,
   DescriptionsItem,
   message,
@@ -31,6 +30,8 @@ import {
   removeRoles,
   updateRoleStatus,
 } from '#/api/system/roles';
+import ListPanel from '#/components/list-panel.vue';
+import RowActions from '#/components/row-actions.vue';
 
 import {
   dataScopeOptions,
@@ -88,7 +89,7 @@ const [SearchForm] = useVbenForm<RoleFilters>({
   ],
   submitButtonOptions: { content: '查询' },
   submitOnEnter: true,
-  wrapperClass: 'grid-cols-1 sm:grid-cols-4',
+  wrapperClass: 'grid-cols-1 sm:grid-cols-2 xl:grid-cols-4',
 });
 const columns: TableColumnsType<Role> = [
   { dataIndex: 'name', key: 'name', title: '角色名称', width: 195 },
@@ -192,6 +193,7 @@ function actions(row: Role): ActionItem[] {
     items.push({
       onClick: () => authorization.value?.open(row.id, 'menus'),
       text: '设置权限',
+      variant: 'secondary',
     });
   return items;
 }
@@ -226,9 +228,13 @@ function moreActions(row: Role): ActionItem[] {
     description="新增普通角色后，点击设置权限，再到用户管理分配角色。内置管理员无需逐项授权。"
     title="角色管理"
   >
-    <Card class="mb-4"><SearchForm /></Card>
-    <Card>
-      <template #extra>
+    <ListPanel>
+      <template #filters><SearchForm /></template>
+      <template #summary>
+        共 {{ total }} 个角色
+        {{ selected.length > 0 ? ` · 已选 ${selected.length} 个` : '' }}
+      </template>
+      <template #toolbar>
         <Space wrap>
           <Button :disabled="writing" type="primary" @click="openEditor()">
             新增角色
@@ -246,7 +252,7 @@ function moreActions(row: Role): ActionItem[] {
       <Alert
         v-if="listError"
         :message="listError"
-        class="mb-4"
+        class="mx-4 mb-4 sm:mx-6"
         show-icon
         type="error"
       />
@@ -272,26 +278,34 @@ function moreActions(row: Role): ActionItem[] {
           <template v-else-if="column.key === 'createdAt'">
             {{ formatDate(record.createdAt) }}
           </template>
-          <VbenTableAction
+          <RowActions
             v-else-if="column.key === 'actions'"
             :actions="actions(record as Role)"
             :dropdown-actions="moreActions(record as Role)"
-            align="start"
-            more-text="更多"
           />
+          <span v-else-if="column.key === 'name'" class="font-medium">{{
+            text
+          }}</span>
+          <span
+            v-else-if="column.key === 'code'"
+            v-text="text"
+            class="font-mono text-xs text-muted-foreground"
+          ></span>
           <template v-else>{{ text ?? '—' }}</template>
         </template>
       </Table>
-      <Pagination
-        :current="page"
-        :page-size="pageSize"
-        :page-size-options="['10', '20', '50', '100']"
-        :total="total"
-        class="mt-4 justify-end"
-        show-size-changer
-        @change="changePage"
-      />
-    </Card>
+      <template #footer>
+        <Pagination
+          :current="page"
+          :page-size="pageSize"
+          :page-size-options="['10', '20', '50', '100']"
+          :total="total"
+          class="justify-end"
+          show-size-changer
+          @change="changePage"
+        />
+      </template>
+    </ListPanel>
     <RoleEditor ref="editor" @saved="load" />
     <RoleAccess ref="authorization" @saved="load" />
     <Drawer title="角色详情">
