@@ -1,4 +1,4 @@
-GO_FILES = $$(find cmd internal pkg migrations configs -name '*.go' -type f)
+GO_FILES = $$(find cmd internal pkg migrations configs scripts -name '*.go' -type f)
 COVER_DIR = .cache/coverage
 COVER_FLAGS = -covermode=atomic -coverpkg=./internal/...,./pkg/...
 
@@ -20,13 +20,12 @@ build-all: swag
 package: swag
 	mkdir -p .cache/release/linux-amd64/configs
 	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o .cache/release/linux-amd64/stars-admin ./cmd/server
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags='-s -w' -o .cache/release/linux-amd64/probe ./cmd/probe
 	cp configs/config.yaml configs/config.prod.yaml configs/config.test.yaml .cache/release/linux-amd64/configs/
 	cp README.md CHANGELOG.md LICENSE .cache/release/linux-amd64/
-	tar -czf .cache/release/stars-admin-candidate-linux-amd64.tar.gz -C .cache/release/linux-amd64 stars-admin probe README.md CHANGELOG.md LICENSE configs/config.yaml configs/config.prod.yaml configs/config.test.yaml
+	tar -czf .cache/release/stars-admin-candidate-linux-amd64.tar.gz -C .cache/release/linux-amd64 stars-admin README.md CHANGELOG.md LICENSE configs/config.yaml configs/config.prod.yaml configs/config.test.yaml
 	cd .cache/release && sha256sum stars-admin-candidate-linux-amd64.tar.gz > SHA256SUMS
 
-run: swag
+run:
 	air -c .air.toml
 
 fmt:
@@ -42,11 +41,7 @@ test: swag
 	go test -race ./...
 
 # 本机检查不调用 Docker，不连接数据库/Redis；集成测试须另备隔离服务。
-verify-local:
-	$(MAKE) lint
-	$(MAKE) build
-	$(MAKE) test
-	go build ./...
+verify-local: lint build build-all test
 
 test-cover: swag
 	mkdir -p $(COVER_DIR)
@@ -58,7 +53,7 @@ integration-cover: swag
 	go test -count=1 -p 1 -race -tags=integration $(COVER_FLAGS) -coverprofile=$(COVER_DIR)/integration.out ./...
 
 coverage:
-	go run ./cmd/coverage -out $(COVER_DIR)/merged.out -report $(COVER_DIR)/service.md $(COVER_DIR)/unit.out $(COVER_DIR)/integration.out
+	go run ./scripts/coverage -out $(COVER_DIR)/merged.out -report $(COVER_DIR)/service.md $(COVER_DIR)/unit.out $(COVER_DIR)/integration.out
 
 test-migrate: swag
 	@test "$(STARS_INTEGRATION)" = "1" || { echo '迁移验证只能在隔离环境执行'; exit 1; }

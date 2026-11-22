@@ -191,3 +191,7 @@ INSERT INTO sys_config (id, name, key, value, is_system) VALUES
 ON CONFLICT (key) DO NOTHING;
 
 COMMIT;
+/* +migrate Down
+-- 基础数据可被业务修改和引用，回退到结构基线时保留密码、菜单及用户数据。
+SELECT 1;
+*/

@@ -5,8 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strconv"
-	"strings"
 
 	"github.com/StarsSkyCat/Stars-Admin/internal/core/config"
 	"github.com/StarsSkyCat/Stars-Admin/migrations"
@@ -14,7 +12,6 @@ import (
 	"github.com/golang-migrate/migrate/v4"
 	migratedb "github.com/golang-migrate/migrate/v4/database"
 	migratepg "github.com/golang-migrate/migrate/v4/database/postgres"
-	"github.com/golang-migrate/migrate/v4/source/iofs"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -30,24 +27,9 @@ type MigrationStatus struct {
 
 // LatestVersion 从二进制内嵌迁移计算期望版本。
 func LatestVersion() (uint, error) {
-	entries, err := migrations.Files.ReadDir(".")
+	latest, err := migrations.LatestVersion()
 	if err != nil {
 		return 0, fmt.Errorf("读取内嵌迁移失败: %w", err)
-	}
-	var latest uint
-	for _, entry := range entries {
-		if !strings.HasSuffix(entry.Name(), ".up.sql") {
-			continue
-		}
-		prefix, _, _ := strings.Cut(entry.Name(), "_")
-		version, err := strconv.ParseUint(prefix, 10, 32)
-		if err != nil {
-			return 0, fmt.Errorf("迁移编号无效: %w", err)
-		}
-		latest = max(latest, uint(version))
-	}
-	if latest == 0 {
-		return 0, errors.New("没有可执行的正式迁移")
 	}
 	return latest, nil
 }
@@ -124,12 +106,12 @@ func Migrate(ctx context.Context, cfg *config.Config, direction, initialPassword
 	if err != nil {
 		return fmt.Errorf("初始化迁移驱动失败: %w", err)
 	}
-	source, err := iofs.New(migrations.Files, ".")
+	source, err := migrations.NewSource()
 	if err != nil {
 		_ = driver.Close()
 		return fmt.Errorf("初始化迁移源失败: %w", err)
 	}
-	manager, err := migrate.NewWithInstance("iofs", source, "postgres", driver)
+	manager, err := migrate.NewWithInstance("go-bindata", source, "postgres", driver)
 	if err != nil {
 		_ = source.Close()
 		_ = driver.Close()

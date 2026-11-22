@@ -1,4 +1,4 @@
-// Package main 提供 HTTP 服务与数据库迁移入口。
+// Package main 提供 HTTP 服务、数据库迁移与就绪检查入口。
 package main
 
 import (
@@ -6,9 +6,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/StarsSkyCat/Stars-Admin/internal/app"
 	"github.com/StarsSkyCat/Stars-Admin/internal/core/config"
@@ -37,8 +39,14 @@ func main() {
 }
 
 func run(ctx context.Context, args []string) (err error) {
+	if len(args) > 0 && args[0] == "probe" {
+		if len(args) != 1 {
+			return errors.New("probe 不接受额外参数")
+		}
+		return checkReadiness(ctx)
+	}
 	if len(args) > 0 && args[0] != "serve" && args[0] != "migrate" {
-		return errors.New("用法：stars-admin [serve | migrate up|down|status]")
+		return errors.New("用法：stars-admin [serve | migrate up|down|status | probe]")
 	}
 	migrating := len(args) > 0 && args[0] == "migrate"
 	if migrating && (len(args) != 2 || (args[1] != "up" && args[1] != "down" && args[1] != "status")) {
@@ -104,4 +112,21 @@ func run(ctx context.Context, args []string) (err error) {
 		log.Info("应用已停止", zap.Bool("success", err == nil))
 	}()
 	return application.Run(ctx)
+}
+
+func checkReadiness(ctx context.Context) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:8080/api/health/ready", nil)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 2 * time.Second}
+	reply, err := client.Do(request)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = reply.Body.Close() }()
+	if reply.StatusCode != http.StatusOK {
+		return fmt.Errorf("就绪检查返回 HTTP %d", reply.StatusCode)
+	}
+	return nil
 }

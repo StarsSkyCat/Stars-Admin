@@ -1,4 +1,5 @@
 # 连接外部 PostgreSQL/Redis 的单实例部署；先按部署手册注入环境变量。
+name: stars-admin-prod
 services:
   api:
     image: ${STARS_IMAGE:?必须提供经过验收的镜像标签或摘要}
@@ -40,7 +41,7 @@ services:
     tmpfs:
       - /app/tmp:uid=65532,gid=65532,mode=0700,size=134217728
     healthcheck:
-      test: ["CMD", "/app/probe"]
+      test: ["CMD", "/app/stars-admin", "probe"]
       interval: 10s
       timeout: 3s
       start_period: 15s

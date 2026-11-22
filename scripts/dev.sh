@@ -34,26 +34,21 @@ case "$target" in
         STARS_DATABASE_DBNAME=stars_admin_test test_compose up -d --wait postgres redis
         test_compose run --rm --no-deps dev make "$target" "$@"
         ;;
-    run) ensure_tools; compose run --rm --no-deps --service-ports dev make run "$@" ;;
+    run)
+        ensure_tools
+        compose up -d --wait postgres redis
+        compose run --rm --no-deps --service-ports dev make run "$@"
+        ;;
     build|build-all|package|swag|check-swag|lint|test|test-cover|coverage|vuln|fmt|tidy|migrate-up|migrate-down|migrate-status)
         ensure_tools
         compose run --rm --no-deps dev make "$target" "$@"
         ;;
-    verify)
-        "$0" lint
-        "$0" build
-        "$0" test
-        "$0" test-integration
-        ;;
-    verify-m5)
-        "$0" lint
-        "$0" build
+    verify|verify-m5)
+        "$0" lint build build-all
         "$0" test-cover
-        "$0" integration-cover
+        "$0" integration-cover test-migrate
         "$0" coverage
-        "$0" test-migrate
-        "$0" check-swag
-        "$0" vuln
+        "$0" check-swag vuln
         ;;
     *) printf '%s\n' "未知命令：$target" >&2; exit 2 ;;
 esac

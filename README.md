@@ -33,21 +33,17 @@ git switch dev
 
 ## Docker 启动
 
-首次运行会构建工具镜像并下载依赖。在项目根目录依次执行：
+在项目根目录执行：
 
 ```sh
-# 启动开发 PostgreSQL 和 Redis，仅绑定宿主 127.0.0.1。
-./scripts/dev.sh dev-env
-
-# 启动开发 API，自动执行 SQL 迁移，使用 Air 热重载。
 ./scripts/dev.sh run
 ```
 
+脚本启动 PostgreSQL 和 Redis，等待就绪后用 Air 运行 API。API 在监听前自动迁移。首次运行会构建工具镜像并下载依赖。前端可另开终端进入 `web/`，执行 `pnpm install --frozen-lockfile` 和 `pnpm dev:antd`。
+
 本地开发首次登录使用 `admin` / `123456`，按页面提示填写验证码并修改初始密码。也可在首次初始化前通过 `STARS_SEED_ADMIN_PASSWORD` 提供自定义初始密码，至少 12 个字符、最多 72 字节。重复初始化保留已有密码、状态和授权。
 
-只准备开发库时，可执行 `./scripts/dev.sh migrate-up`。初始管理员、菜单与基础配置由 [数据迁移](./migrations/000006_data.up.sql) 写入。
-
-开发端口默认 HTTP `8080`、PostgreSQL `5432`、Redis `6379`；可通过 `STARS_HTTP_PORT`、`STARS_PG_PORT`、`STARS_REDIS_PORT` 调整宿主映射。`./scripts/dev.sh dev-down` 停止开发基础服务并保留数据卷。
+开发端口默认 HTTP `8080`、PostgreSQL `5432`、Redis `6379`，仅绑定宿主 127.0.0.1。可通过 `STARS_HTTP_PORT`、`STARS_PG_PORT`、`STARS_REDIS_PORT` 调整宿主映射。Ctrl+C 停止 API，`./scripts/dev.sh dev-down` 停止基础服务并保留数据卷。单独准备数据库时，先运行 `./scripts/dev.sh dev-env`，再执行 `./scripts/dev.sh migrate-up`。
 
 ### 浏览器提示“未发送任何数据”时
 
@@ -60,7 +56,7 @@ git switch dev
 ./scripts/dev.sh run
 ```
 
-开发环境的 `run` 在监听 HTTP 前完成迁移。`dev-env` 启动 PostgreSQL 和 Redis。前台运行时请保持终端打开。服务启动后可用 `curl -fsS http://127.0.0.1:8080/api/health/ready` 验证就绪，再打开 Swagger。若接口正常而 Swagger 返回 404，检查当前环境的 Swagger 配置。
+服务启动后可用 `curl -fsS http://127.0.0.1:8080/api/health/ready` 验证就绪，再打开 Swagger。若接口正常而 Swagger 返回 404，检查当前环境的 Swagger 配置。
 
 ## 不使用 Docker 启动
 
@@ -126,16 +122,17 @@ API 使用 `/api` 前缀，JSON 字段为小驼峰，普通响应格式为 `{cod
 
 ## 测试与检查
 
-### Docker 测试
+### 后端 Docker 测试
 
-```sh
-./scripts/dev.sh test              # race 单元测试，无需启动 PG/Redis
-./scripts/dev.sh test-integration  # 自动创建并清理隔离 PG/Redis 测试项目
-./scripts/dev.sh verify-m5         # lint/build、覆盖率、迁移、Swagger、漏洞检查
-./scripts/smoke.sh                 # 独立生产镜像冒烟与备份恢复演练
-```
+| 场景 | 命令 | 检查内容 |
+|---|---|---|
+| 日常修改 | `./scripts/dev.sh test` | race 单元测试，无需 PG/Redis |
+| 数据库或跨模块修改 | `./scripts/dev.sh test-integration` | 隔离 PG/Redis 集成测试，自动清理测试资源 |
+| 仅验证迁移 | `./scripts/dev.sh test-migrate` | 空库升级、逐版回退、再次升级及约束检查 |
+| 交付前 | `./scripts/dev.sh verify` | 格式、lint、构建、单元和集成覆盖率、迁移、Swagger、漏洞扫描 |
+| 镜像或部署变更 | `./scripts/smoke.sh` | 非 root 生产镜像、健康检查、认证与文件流程、停机及备份恢复 |
 
-### 不使用 Docker 测试
+### 后端本机测试
 
 安装上述 Go 工具后，一条命令执行格式检查、lint、构建和 race 单元测试：
 
@@ -171,15 +168,16 @@ make test-integration
 make test-cover
 make integration-cover
 make coverage
-# 其他独立检查。
-make test-migrate
-make check-swag
-make vuln
+make test-migrate check-swag vuln
 ```
 
 集成测试会执行迁移回退和数据清理，只允许 `APP_ENV=test`、库名 `stars_admin_test` 的隔离环境。生成器验收会在临时模块实际执行 build/lint/race/swag 与 PG/Casbin 行为测试。
 
 CI 定义 lint/test/migrate/swag/vuln 五个 job，并保存覆盖率与 Swagger artifact；工作区及可见 Git 历史的敏感信息规则扫描入口为 `./scripts/secret-scan.sh`。
+
+### 前端测试
+
+在 `web/` 安装锁定依赖后，执行 `pnpm --filter @vben/web-antd run typecheck`、`pnpm lint`、`pnpm test:unit` 和 `pnpm build:antd`。认证、权限、代理和文件操作还需启动开发 API 做联调。
 
 ## 配置
 
@@ -188,19 +186,28 @@ CI 定义 lint/test/migrate/swag/vuln 五个 job，并保存覆盖率与 Swagger
 - [config.test.yaml](./configs/config.test.yaml)：测试覆盖项。
 - [casbin_model.conf](./configs/casbin_model.conf)：RBAC 模型；用户和角色使用独立命名空间。
 
-加载顺序为基础 YAML → `APP_ENV` 对应环境 YAML → `STARS_` 环境变量。`APP_ENV` 仅允许 dev/test/prod；例如 `database.host` 对应 `STARS_DATABASE_HOST`，列表变量使用逗号分隔。`STARS_CONFIG_DIR` 可更改配置目录，空环境变量也会覆盖默认值。命令不会自动读取 `.env`。
+加载顺序为基础 YAML → `APP_ENV` 对应环境 YAML → `STARS_` 环境变量。`APP_ENV` 仅允许 dev/test/prod，`STARS_CONFIG_DIR` 可更改配置目录。例如 `database.host` 对应 `STARS_DATABASE_HOST`，列表变量用逗号分隔，空环境变量也会覆盖默认值。`stars-admin` 直接读取进程环境变量。
 
-所有环境都关闭 GORM AutoMigrate，服务启动时检查正式迁移版本。空库依次应用结构基线和数据迁移，已在第 5 版的库只执行数据迁移。第 1—4 版的库先用包含旧迁移的版本升级到第 5 版，例如提交 `b4f8e3e`。[000005_schema](./migrations/000005_schema.up.sql) · [000006_data](./migrations/000006_data.up.sql)
+### 数据库迁移
+
+| SQL 文件 | 内容 |
+|---|---|
+| [000005_schema.sql](./migrations/000005_schema.sql) | 表、索引、约束和结构回退 |
+| [000006_data.sql](./migrations/000006_data.sql) | 管理员、角色与授权、菜单、字典、系统参数等基础数据 |
+
+迁移命令从两个文件中分别读取升级 SQL 和注释内的回退 SQL，同时维护 `schema_migrations` 版本记录。空库依次应用第 5、6 版，已在第 5 版的库只执行第 6 版，已在第 6 版的库可直接使用。第 1—4 版的库先用包含旧迁移的版本升级到第 5 版，例如提交 `b4f8e3e`。所有环境都关闭 GORM AutoMigrate。
 
 开发环境的 `serve` 自动执行 `migrate up`，生产环境由部署流程显式执行。迁移无需 Redis。`migrate down` 每次回退一版。从第 6 版回退时保留现有数据，从第 5 版回退会删除业务表及数据。
 
 ## 生产部署
 
-构建生产镜像：
+交付前执行完整验证和镜像冒烟，再构建部署镜像：
 
 ```sh
 docker build -f deployments/Dockerfile -t stars-admin:local .
 ```
+
+后端镜像构建排除 `web/`，前端独立构建和部署。
 
 [compose.prod.yaml](./deployments/compose.prod.yaml) 提供连接外部 PostgreSQL/Redis 的单实例示例。使用前需提供以下环境变量：
 
@@ -215,30 +222,32 @@ docker build -f deployments/Dockerfile -t stars-admin:local .
 | `STARS_CORS_ORIGINS` | 明确的来源白名单，禁止 `*` |
 | `STARS_UPLOADS_DIR`、`STARS_LOGS_DIR` | 上传/日志绝对目录，UID/GID 65532 可写 |
 
-在目标环境准备好目录、证书及受保护变量后：
+在目标环境准备好目录、证书及受保护变量后执行：
 
 ```sh
-docker compose -p stars-admin-prod -f deployments/compose.prod.yaml config --quiet
-# 先停止旧实例、备份数据库和上传目录，并在隔离环境确认备份可恢复。
+docker compose -f deployments/compose.prod.yaml config --quiet
+# 升级时先停流量和旧实例，备份数据库及上传目录，并在隔离环境验证备份。
+docker compose -f deployments/compose.prod.yaml run --rm --no-deps api migrate status
 # 首次创建管理员前，在当前环境注入并导出 STARS_SEED_ADMIN_PASSWORD。
-docker compose -p stars-admin-prod -f deployments/compose.prod.yaml run --rm --no-deps -e STARS_SEED_ADMIN_PASSWORD api migrate up
+docker compose -f deployments/compose.prod.yaml run --rm --no-deps -e STARS_SEED_ADMIN_PASSWORD api migrate up
+# 迁移成功后，清除迁移凭据并启动 API。
 unset STARS_SEED_ADMIN_PASSWORD
-docker compose -p stars-admin-prod -f deployments/compose.prod.yaml up -d --wait api
+docker compose -f deployments/compose.prod.yaml up -d --wait api
 ```
 
-生产镜像为非 root scratch，提供内置 readiness probe，关闭 Swagger 和本地代码生成；上传/日志持久化，临时文件写入 tmpfs。反向代理负责 HTTPS，默认 HTTP 端口只绑定 127.0.0.1。升级须区分应用回滚与结构回退，`down` 无法恢复已删除的数据。
+生产镜像为非 root scratch，Compose 通过 `stars-admin probe` 等待就绪。Swagger 和本地代码生成关闭，上传和日志持久化，临时文件写入 tmpfs。API 默认仅绑定宿主 127.0.0.1。前端在 `web/` 运行 `pnpm build:antd` 后，将 `web/apps/web-antd/dist/` 部署到静态站点，由 HTTPS 反向代理把同源 `/api` 转发给后端，保留路径前缀。
 
 ## 项目结构
 
 ```text
-cmd/                 应用、探针、冒烟和覆盖率命令
+cmd/server/          唯一应用入口，构建 stars-admin（serve、migrate、probe）
 configs/             YAML 配置与 Casbin 模型
 internal/app/        路由、依赖装配与生命周期
 internal/core/       配置、数据库、认证基础能力、中间件、调度等
 internal/modules/    sys / job / gen 业务模块
 pkg/                 通用工具
 migrations/          PostgreSQL 版本化 SQL 迁移
-scripts/             开发、测试与验证入口
+scripts/             开发脚本、生产镜像冒烟客户端和覆盖率工具
 deployments/         Dockerfile 与 Compose
 ```
 
