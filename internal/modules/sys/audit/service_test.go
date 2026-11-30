@@ -32,3 +32,22 @@ func TestFullAuditQueueDoesNotBlockAndCountsDrops(t *testing.T) {
 		t.Fatal("队列容量没有保持有界")
 	}
 }
+
+func TestLoginResultDoesNotExposeStoredText(t *testing.T) {
+	for _, test := range []struct {
+		status, code int
+		stored, want string
+	}{
+		{1, 0, "登录成功", "Sign-in successful"},
+		{1, 0, "code:0", "Sign-in successful"},
+		{2, 2002, "用户名或密码错误", "Incorrect username or password"},
+		{2, 2005, "code:2005", "Incorrect or expired verification code"},
+		{2, 1500, "secret", "Sign-in failed"},
+		{2, 1500, "code:9999", "Sign-in failed"},
+	} {
+		code, message := (loginLog{Status: test.status, Msg: test.stored}).result()
+		if code != test.code || message != test.want {
+			t.Fatalf("登录结果不正确：%d %q", code, message)
+		}
+	}
+}

@@ -20,6 +20,7 @@ import (
 // ImportError 仅描述出错行，不回显密码或原始单元格内容。
 type ImportError struct {
 	Row     int    `json:"row"`
+	Code    string `json:"code" enums:"invalid_row,row_conflict"`
 	Message string `json:"message"`
 }
 
@@ -118,7 +119,7 @@ func (s *Service) Import(ctx context.Context, p security.Principal, data []byte)
 			rowErr = response.ErrInvalidParam
 		}
 		if rowErr != nil {
-			result.Errors = append(result.Errors, ImportError{i + 2, "用户名、资料、初始密码或关联 ID 无效"})
+			result.Errors = append(result.Errors, ImportError{i + 2, "invalid_row", "Invalid username, profile, initial password, or related ID"})
 		}
 		rows = append(rows, row)
 		if ctx.Err() != nil {
@@ -171,7 +172,7 @@ func (s *Service) Import(ctx context.Context, p security.Principal, data []byte)
 				if _, ok := errors.AsType[*response.BizError](rowErr); !ok {
 					return nil, rowErr
 				}
-				result.Errors = append(result.Errors, ImportError{i + 2, "用户名已占用或部门、角色、岗位超出允许范围"})
+				result.Errors = append(result.Errors, ImportError{i + 2, "row_conflict", "Username already exists or an assignment is not allowed"})
 			}
 		}
 		if len(result.Errors) > 0 {

@@ -36,6 +36,19 @@ type Event struct {
 	StartedAt time.Time
 }
 
+const (
+	// ErrorSkipped 表示并发门禁忙，跳过本次执行。
+	ErrorSkipped = "skipped"
+	// ErrorTimeout 表示任务执行超时。
+	ErrorTimeout = "timeout"
+	// ErrorCanceled 表示任务被取消。
+	ErrorCanceled = "canceled"
+	// ErrorFailed 表示目标函数执行失败。
+	ErrorFailed = "failed"
+	// ErrorPanic 表示目标函数发生 panic。
+	ErrorPanic = "panic"
+)
+
 // Sink 在请求与任务执行链中只能进行非阻塞投递。
 type Sink interface{ Submit(Event) }
 type running struct {
@@ -158,7 +171,7 @@ func (e *Engine) run(s Spec, revision uint64) (string, error) {
 	gate := e.running[s.ID]
 	if gate.serial > 0 || (!s.Concurrent && gate.count > 0) {
 		e.mu.Unlock()
-		e.sink.Submit(Event{TaskID: s.ID, Name: s.Name, Group: s.Group, Target: s.Target, Params: redact(t, s.Params), Status: 2, Error: "门禁占用，已跳过", StartedAt: time.Now().UTC()})
+		e.sink.Submit(Event{TaskID: s.ID, Name: s.Name, Group: s.Group, Target: s.Target, Params: redact(t, s.Params), Status: 2, Error: ErrorSkipped, StartedAt: time.Now().UTC()})
 		return "skipped", nil
 	}
 	gate.count++
@@ -188,7 +201,7 @@ func (e *Engine) run(s Spec, revision uint64) (string, error) {
 		defer func() {
 			if recover() != nil {
 				event.Status = 2
-				event.Error = "任务发生 panic"
+				event.Error = ErrorPanic
 			}
 			event.CostMS = int(min(time.Since(started).Milliseconds(), int64(2147483647)))
 			e.sink.Submit(event)
@@ -197,13 +210,13 @@ func (e *Engine) run(s Spec, revision uint64) (string, error) {
 		switch {
 		case errors.Is(ctx.Err(), context.DeadlineExceeded):
 			event.Status = 2
-			event.Error = "任务执行超时"
+			event.Error = ErrorTimeout
 		case errors.Is(ctx.Err(), context.Canceled):
 			event.Status = 2
-			event.Error = "任务已取消"
+			event.Error = ErrorCanceled
 		case err != nil:
 			event.Status = 2
-			event.Error = "任务执行失败"
+			event.Error = ErrorFailed
 		}
 	})
 	e.mu.Unlock()

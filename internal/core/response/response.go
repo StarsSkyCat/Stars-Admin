@@ -32,41 +32,67 @@ type Page[T any] struct {
 
 // BizError 只携带允许公开的业务文案，不包含内部原因。
 type BizError struct {
-	Code int
-	Msg  string
+	Code    int
+	status  int
+	message string
 }
 
-func (e *BizError) Error() string { return e.Msg }
+func (e *BizError) Error() string { return e.message }
 
 var (
-	ErrInvalidParam    = &BizError{1000, "参数错误"}
-	ErrNotFound        = &BizError{1001, "资源不存在"}
-	ErrDuplicateSubmit = &BizError{1002, "重复提交"}
-	ErrConflict        = &BizError{1003, "资源状态或唯一性冲突"}
-	ErrRateLimited     = &BizError{1004, "请求过于频繁"}
-	ErrForbidden       = &BizError{1005, "访问被拒绝"}
-	ErrMethod          = &BizError{1006, "请求方法不受支持"}
-	ErrInternal        = &BizError{1500, "服务内部错误"}
-	ErrUnavailable     = &BizError{1501, "服务暂不可用"}
-	ErrUnauthenticated = &BizError{2000, "请先登录"}
-	ErrTokenExpired    = &BizError{2001, "令牌已过期"}
-	ErrCredentials     = &BizError{2002, "用户名或密码错误"}
-	ErrAccountLocked   = &BizError{2003, "账号暂时锁定"}
-	ErrPermission      = &BizError{2004, "没有操作权限"}
-	ErrCaptcha         = &BizError{2005, "验证码错误或已过期"}
-	ErrAccountDisabled = &BizError{2006, "账号或角色已停用"}
-	ErrRefresh         = &BizError{2007, "刷新令牌失效"}
-	ErrPasswordChange  = &BizError{2008, "首次登录或密码重置后须修改密码"}
+	ErrInvalidParam    = &BizError{1000, http.StatusBadRequest, "Invalid request parameters"}
+	ErrNotFound        = &BizError{1001, http.StatusNotFound, "Resource not found"}
+	ErrDuplicateSubmit = &BizError{1002, http.StatusConflict, "Duplicate submission"}
+	ErrConflict        = &BizError{1003, http.StatusConflict, "Resource conflict"}
+	ErrRateLimited     = &BizError{1004, http.StatusTooManyRequests, "Too many requests"}
+	ErrForbidden       = &BizError{1005, http.StatusForbidden, "Access denied"}
+	ErrMethod          = &BizError{1006, http.StatusMethodNotAllowed, "Method not allowed"}
+	ErrInternal        = &BizError{1500, http.StatusInternalServerError, "Internal server error"}
+	ErrUnavailable     = &BizError{1501, http.StatusServiceUnavailable, "Service temporarily unavailable"}
+	ErrUnauthenticated = &BizError{2000, http.StatusUnauthorized, "Sign-in required"}
+	ErrTokenExpired    = &BizError{2001, http.StatusUnauthorized, "Access token expired"}
+	ErrCredentials     = &BizError{2002, http.StatusUnauthorized, "Incorrect username or password"}
+	ErrAccountLocked   = &BizError{2003, http.StatusForbidden, "Account temporarily locked"}
+	ErrPermission      = &BizError{2004, http.StatusForbidden, "Insufficient permissions"}
+	ErrCaptcha         = &BizError{2005, http.StatusBadRequest, "Incorrect or expired verification code"}
+	ErrAccountDisabled = &BizError{2006, http.StatusForbidden, "Account or role disabled"}
+	ErrRefresh         = &BizError{2007, http.StatusUnauthorized, "Invalid refresh token"}
+	ErrPasswordChange  = &BizError{2008, http.StatusForbidden, "Password change required"}
 )
 
-var statuses = map[int]int{
-	1000: http.StatusBadRequest, 1001: http.StatusNotFound,
-	1002: http.StatusConflict, 1003: http.StatusConflict, 1004: http.StatusTooManyRequests,
-	1005: http.StatusForbidden, 1006: http.StatusMethodNotAllowed,
-	1500: http.StatusInternalServerError, 1501: http.StatusServiceUnavailable,
-	2000: http.StatusUnauthorized, 2001: http.StatusUnauthorized, 2002: http.StatusUnauthorized,
-	2003: http.StatusForbidden, 2004: http.StatusForbidden, 2005: http.StatusBadRequest,
-	2006: http.StatusForbidden, 2007: http.StatusUnauthorized, 2008: http.StatusForbidden,
+var publicErrors = map[int]*BizError{
+	ErrInvalidParam.Code: ErrInvalidParam, ErrNotFound.Code: ErrNotFound,
+	ErrDuplicateSubmit.Code: ErrDuplicateSubmit, ErrConflict.Code: ErrConflict, ErrRateLimited.Code: ErrRateLimited,
+	ErrForbidden.Code: ErrForbidden, ErrMethod.Code: ErrMethod,
+	ErrInternal.Code: ErrInternal, ErrUnavailable.Code: ErrUnavailable,
+	ErrUnauthenticated.Code: ErrUnauthenticated, ErrTokenExpired.Code: ErrTokenExpired, ErrCredentials.Code: ErrCredentials,
+	ErrAccountLocked.Code: ErrAccountLocked, ErrPermission.Code: ErrPermission, ErrCaptcha.Code: ErrCaptcha,
+	ErrAccountDisabled.Code: ErrAccountDisabled, ErrRefresh.Code: ErrRefresh, ErrPasswordChange.Code: ErrPasswordChange,
+}
+
+func publicError(err error) *BizError {
+	if business, ok := errors.AsType[*BizError](err); ok && business != nil {
+		if registered := publicErrors[business.Code]; registered != nil {
+			return registered
+		}
+	}
+	return ErrInternal
+}
+
+// ResultCode 返回可公开的结果码，nil 表示成功。
+func ResultCode(err error) int {
+	if err == nil {
+		return 0
+	}
+	return publicError(err).Code
+}
+
+// ErrorMessage 返回指定错误码的英文说明，未知码返回空字符串。
+func ErrorMessage(code int) string {
+	if business := publicErrors[code]; business != nil {
+		return business.message
+	}
+	return ""
 }
 
 // OK 通过统一出口编码成功响应。
@@ -76,33 +102,21 @@ func OK[T any](c *gin.Context, data T) {
 
 // Fail 识别包装后的业务错误，未知错误不透出内部细节。
 func Fail(c *gin.Context, err error) {
-	business, ok := errors.AsType[*BizError](err)
-	if !ok || business == nil {
-		business = ErrInternal
-	}
-	status, known := statuses[business.Code]
-	if !known {
-		business, status = ErrInternal, http.StatusInternalServerError
-	}
+	business := publicError(err)
 	c.Abort()
-	write(c, status, Body[any]{Code: business.Code, Msg: business.Msg, Data: nil})
+	write(c, business.status, Body[any]{Code: business.Code, Msg: business.message, Data: nil})
 }
 
-func write(c *gin.Context, status int, body any) {
-	switch b := body.(type) {
-	case Body[any]:
-		c.Set("responseCode", b.Code)
-		c.Set("responseMessage", b.Msg)
-	default:
-		c.Set("responseCode", 0)
-		c.Set("responseMessage", "ok")
-	}
+func write[T any](c *gin.Context, status int, body Body[T]) {
+	code, message := body.Code, body.Msg
 	data, err := json.Marshal(body)
 	if err != nil {
-		status = http.StatusInternalServerError
-		data = []byte(`{"code":1500,"msg":"服务内部错误","data":null}`)
+		status, code, message = ErrInternal.status, ErrInternal.Code, ErrInternal.message
+		data, _ = json.Marshal(Body[any]{Code: code, Msg: message})
 		c.Abort()
 	}
+	c.Set("responseCode", code)
+	c.Set("responseMessage", message)
 	c.Data(status, "application/json; charset=utf-8", data)
 }
 

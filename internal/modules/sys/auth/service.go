@@ -42,7 +42,7 @@ type Settings interface {
 
 // Audit 通过注入能力记录事件，不让框架依赖业务日志表。
 type Audit interface {
-	Login(context.Context, string, string, bool, string) error
+	Login(context.Context, string, string, int) error
 }
 type gate interface {
 	Read(func() error) error
@@ -99,16 +99,7 @@ func (s *Service) limit(ctx context.Context, subject string, count int) error {
 	return nil
 }
 func (s *Service) record(ctx context.Context, name, ip string, err error) {
-	message := "登录成功"
-	if err != nil {
-		business, ok := errors.AsType[*response.BizError](err)
-		if ok {
-			message = business.Msg
-		} else {
-			message = "登录失败"
-		}
-	}
-	if e := s.audit.Login(ctx, name, ip, err == nil, message); e != nil {
+	if e := s.audit.Login(ctx, name, ip, response.ResultCode(err)); e != nil {
 		s.log.Error("登录日志写入失败")
 	}
 }

@@ -290,12 +290,19 @@ func TestM3CachingPostsImportAndAudit(t *testing.T) {
 	r = replyOf(t, uploadAPI(t, a, "/api/sys/users/import", "users.xlsx", makeSheet(good, bad), admin.AccessToken))
 	requireCode(t, r, 200, 0)
 	result := r.As[user.ImportResult](t)
-	if result.Imported != 0 || len(result.Errors) != 1 || result.Errors[0].Row != 3 {
+	if result.Imported != 0 || len(result.Errors) != 1 || result.Errors[0].Row != 3 || result.Errors[0].Code != "row_conflict" {
 		t.Fatal("整批拒绝或错误行报告失效")
 	}
 	var count int64
 	if err := a.db.ORM.Table("sys_user").Where("username = ?", "import_good").Count(&count).Error; err != nil || count != 0 {
 		t.Fatal("错误行导致了部分写入")
+	}
+	invalid := []string{"!", "错误成员", firstPassword, "", "", "", "", "", "0"}
+	r = replyOf(t, uploadAPI(t, a, "/api/sys/users/import", "users.xlsx", makeSheet(invalid), admin.AccessToken))
+	requireCode(t, r, 200, 0)
+	result = r.As[user.ImportResult](t)
+	if result.Imported != 0 || len(result.Errors) != 1 || result.Errors[0].Row != 2 || result.Errors[0].Code != "invalid_row" {
+		t.Fatal("导入格式错误须返回稳定错误码")
 	}
 	r = replyOf(t, uploadAPI(t, a, "/api/sys/users/import", "users.xlsx", makeSheet(good), admin.AccessToken))
 	requireCode(t, r, 200, 0)

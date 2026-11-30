@@ -42,7 +42,8 @@ func (s *Service) Logins(ctx context.Context, q Query) (response.Page[LoginView]
 	_, rows, total, err := s.repo.list(ctx, q, false)
 	out := response.Page[LoginView]{List: []LoginView{}, Total: total, Page: q.Page, PageSize: q.PageSize}
 	for _, r := range rows {
-		out.List = append(out.List, LoginView{r.ID, r.Username, r.IP, r.Status, r.Msg, r.LoginAt})
+		code, message := r.result()
+		out.List = append(out.List, LoginView{ID: r.ID, Username: r.Username, IP: r.IP, Status: r.Status, ResultCode: code, Msg: message, LoginAt: r.LoginAt})
 	}
 	return out, err
 }
@@ -112,7 +113,8 @@ func (s *Service) Export(ctx context.Context, q Query, oper bool) ([]byte, error
 	} else {
 		rows = append(rows, []string{"id", "username", "ip", "status", "msg", "loginAt"})
 		for _, r := range logins {
-			rows = append(rows, []string{strconv.FormatInt(int64(r.ID), 10), r.Username, r.IP, strconv.Itoa(r.Status), r.Msg, r.LoginAt.Format("2006-01-02T15:04:05Z")})
+			_, message := r.result()
+			rows = append(rows, []string{strconv.FormatInt(int64(r.ID), 10), r.Username, r.IP, strconv.Itoa(r.Status), message, r.LoginAt.Format("2006-01-02T15:04:05Z")})
 		}
 	}
 	return excel.Write(rows)

@@ -98,7 +98,7 @@ func TestTimerAndManualShareGateAcrossReload(t *testing.T) {
 		t.Fatal("停机后仍接受任务")
 	}
 	event := receive(t, sink.events)
-	if event.Status != 2 || !strings.Contains(event.Error, "跳过") {
+	if event.Status != 2 || event.Error != ErrorSkipped {
 		t.Fatal("门禁跳过伪报成功")
 	}
 }
@@ -140,7 +140,7 @@ func TestPanicTimeoutAndCancellationAreRecordedSafely(t *testing.T) {
 			if event.Status != 2 || event.Error == "" || strings.Contains(event.Params+event.Error, "secret-value") {
 				t.Fatal("任务失败未正确脱敏记录")
 			}
-			if mode == "timeout" && !strings.Contains(event.Error, "超时") {
+			if mode == "timeout" && event.Error != ErrorTimeout {
 				t.Fatal("超时被伪报成功")
 			}
 			if err := engine.Close(); err != nil {

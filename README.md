@@ -4,6 +4,8 @@ Stars-Admin 是基于 Go、Gin、GORM、PostgreSQL 和 Redis 的模块化中后�
 
 Stars-Admin 在同一个仓库中维护 Go 后端和 `web/` 下的 Vben Admin 前端。后端支持 PostgreSQL，应用、任务调度和授权同步按单实例设计。Ant Design Vue 应用已接入登录、改密、个人中心、用户与部门管理，可在 `web/` 运行 `pnpm dev:antd`，默认访问 `http://localhost:5666`。本地 `docs/` 提供开发与接入说明。
 
+管理端默认显示简体中文，可在登录页和后台工具栏切换 English。页面、系统内置菜单和字典、校验及错误提示使用所选语言。
+
 ## 功能
 
 | 模块 | 能力 |
@@ -117,6 +119,8 @@ make run
 4. 后续请求携带 `Authorization: Bearer <accessToken>`；Swagger 中填入完整的 `Bearer <accessToken>`。Refresh 令牌只用于刷新接口。
 
 API 使用 `/api` 前缀，JSON 字段为小驼峰，普通响应格式为 `{code,msg,data}`。ID 与 ID 列表使用十进制字符串，时间采用 UTC/RFC3339；文件、Excel、ZIP 成功时返回二进制流。分页默认 `page=1&pageSize=20`，上限 100；排序及查询运算符由服务端白名单控制。
+
+失败响应保留原有 HTTP 状态和数字 `code`，`msg` 提供安全的英文说明。前端按稳定码翻译提示，并保留 `X-Request-Id` 供排查。
 
 用户/部门管理对持相应权限的普通角色开放，并应用数据范围；全局角色、菜单、岗位、字典、参数、审计、job/gen 管理仅有效 admin 可用。按类型查询启用字典项允许登录用户访问。
 

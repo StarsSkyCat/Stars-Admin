@@ -69,7 +69,7 @@ test "$(docker inspect --format '{{.Config.User}}' stars-admin-smoke-api)" = "65
 docker exec stars-admin-smoke-api /app/stars-admin probe
 docker stop --time 15 stars-admin-smoke-api >/dev/null
 test "$(docker inspect --format '{{.State.ExitCode}}' stars-admin-smoke-api)" = "0"
-test "$(compose exec -T postgres psql -U stars -d stars_admin_smoke -At -c "SELECT count(*) FROM job_log WHERE name='shutdown-smoke' AND status=2 AND error_msg='任务已取消' AND params NOT LIKE '%smoke-secret-not-for-logs%'")" = "1"
+test "$(compose exec -T postgres psql -U stars -d stars_admin_smoke -At -c "SELECT count(*) FROM job_log WHERE name='shutdown-smoke' AND status=2 AND error_msg='canceled' AND params NOT LIKE '%smoke-secret-not-for-logs%'")" = "1"
 docker logs stars-admin-smoke-api
 ./scripts/restore-smoke.sh stars-admin-smoke
 printf '%s\n' '生产镜像、迁移独立性、认证与幂等初始化、Swagger 关闭、M4 ZIP 与任务取消日志排空及 SIGTERM 冒烟通过'

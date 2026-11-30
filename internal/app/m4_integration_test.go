@@ -68,10 +68,10 @@ func TestM4JobRoutesExecutionLogsAndGlobalAdminBoundary(t *testing.T) {
 		if strings.Contains(entry.Params+entry.ErrorMsg, "private-message") {
 			t.Fatal("日志泄漏任务参数")
 		}
-		if entry.Status == 1 {
+		if entry.Status == 1 && entry.ErrorCode == "" && entry.ErrorMsg == "" {
 			success = true
 		}
-		if entry.Status == 2 && strings.Contains(entry.ErrorMsg, "跳过") {
+		if entry.Status == 2 && entry.ErrorCode == "skipped" && entry.ErrorMsg != "" {
 			skipped = true
 		}
 	}

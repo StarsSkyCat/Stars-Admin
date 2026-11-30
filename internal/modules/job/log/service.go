@@ -112,9 +112,29 @@ func (s *Service) List(ctx context.Context, q Query) (response.Page[View], error
 	rows, total, err := s.repo.list(ctx, q)
 	out := response.Page[View]{List: []View{}, Total: total, Page: q.Page, PageSize: q.PageSize}
 	for _, r := range rows {
-		out.List = append(out.List, View{ID: r.ID, TaskID: r.TaskID, Name: r.Name, TaskGroup: r.TaskGroup, Target: r.Target, Params: r.Params, Status: r.Status, ErrorMsg: r.ErrorMsg, CostMS: r.CostMS, StartedAt: r.StartedAt})
+		code, message := taskError(r.Status, r.ErrorMsg)
+		out.List = append(out.List, View{ID: r.ID, TaskID: r.TaskID, Name: r.Name, TaskGroup: r.TaskGroup, Target: r.Target, Params: r.Params, Status: r.Status, ErrorCode: code, ErrorMsg: message, CostMS: r.CostMS, StartedAt: r.StartedAt})
 	}
 	return out, err
+}
+
+// taskError 兼容旧日志中的固定中文摘要，未知值按通用失败显示。
+func taskError(status int, value string) (code, message string) {
+	if status == 1 {
+		return "", ""
+	}
+	switch value {
+	case scheduler.ErrorSkipped, "门禁占用，已跳过":
+		return scheduler.ErrorSkipped, "Task skipped because an execution is already in progress"
+	case scheduler.ErrorTimeout, "任务执行超时":
+		return scheduler.ErrorTimeout, "Task timed out"
+	case scheduler.ErrorCanceled, "任务已取消":
+		return scheduler.ErrorCanceled, "Task canceled"
+	case scheduler.ErrorPanic, "任务发生 panic":
+		return scheduler.ErrorPanic, "Task failed unexpectedly"
+	default:
+		return scheduler.ErrorFailed, "Task execution failed"
+	}
 }
 
 // Clean 物理删除已落库日志，后续执行仍可产生新记录。

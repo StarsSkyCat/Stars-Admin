@@ -23,6 +23,7 @@ type View struct {
 	Target    string    `json:"target"`
 	Params    string    `json:"params"`
 	Status    int       `json:"status"`
+	ErrorCode string    `json:"errorCode" example:"timeout"`
 	ErrorMsg  string    `json:"errorMsg"`
 	CostMS    int       `json:"costMs"`
 	StartedAt time.Time `json:"startedAt"`

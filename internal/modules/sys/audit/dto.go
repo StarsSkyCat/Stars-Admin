@@ -18,12 +18,13 @@ type Query struct {
 
 // LoginView 是登录日志公开字段。
 type LoginView struct {
-	ID       model.ID  `json:"id"`
-	Username string    `json:"username"`
-	IP       string    `json:"ip"`
-	Status   int       `json:"status"`
-	Msg      string    `json:"msg"`
-	LoginAt  time.Time `json:"loginAt"`
+	ID         model.ID  `json:"id"`
+	Username   string    `json:"username"`
+	IP         string    `json:"ip"`
+	Status     int       `json:"status"`
+	ResultCode int       `json:"resultCode" example:"2002"`
+	Msg        string    `json:"msg"`
+	LoginAt    time.Time `json:"loginAt"`
 }
 
 // OperView 仅包含已脱敏操作元信息。

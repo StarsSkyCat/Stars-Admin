@@ -26,3 +26,22 @@ func TestJobLogFullQueueIsObservableAndNonBlocking(t *testing.T) {
 		t.Fatal("满队列阻塞或丢弃计数错误")
 	}
 }
+
+func TestTaskLogPublicError(t *testing.T) {
+	for _, test := range []struct {
+		status                int
+		stored, code, message string
+	}{
+		{1, "", "", ""},
+		{2, "任务已取消", "canceled", "Task canceled"},
+		{2, "timeout", "timeout", "Task timed out"},
+		{2, "门禁占用，已跳过", "skipped", "Task skipped because an execution is already in progress"},
+		{2, "任务发生 panic", "panic", "Task failed unexpectedly"},
+		{2, "secret", "failed", "Task execution failed"},
+	} {
+		code, message := taskError(test.status, test.stored)
+		if code != test.code || message != test.message {
+			t.Fatalf("任务结果不正确：%q %q", code, message)
+		}
+	}
+}
