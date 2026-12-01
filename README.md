@@ -2,7 +2,7 @@
 
 Stars-Admin 是基于 Go、Gin、GORM、PostgreSQL 和 Redis 的模块化中后台后端框架，提供认证授权、系统管理、定时任务和代码生成能力，可作为业务后台的开发基础。
 
-Stars-Admin 在同一个仓库中维护 Go 后端和 `web/` 下的 Vben Admin 前端。后端支持 PostgreSQL，应用、任务调度和授权同步按单实例设计。Ant Design Vue 应用已接入登录、改密、个人中心、用户与部门管理，可在 `web/` 运行 `pnpm dev:antd`，默认访问 `http://localhost:5666`。本地 `docs/` 提供开发与接入说明。
+Stars Admin Web 位于独立的 `Stars-Admin-Web` 仓库，采用 SoybeanAdmin 2.3 的 Naive UI 版。本地 `docs/` 提供 API 接入说明。应用、调度和授权同步按单实例设计。
 
 管理端默认显示简体中文，可在登录页和后台工具栏切换 English。页面、系统内置菜单和字典、校验及错误提示使用所选语言。
 
@@ -41,7 +41,7 @@ git switch dev
 ./scripts/dev.sh run
 ```
 
-脚本启动 PostgreSQL 和 Redis，等待就绪后用 Air 运行 API。API 在监听前自动迁移。首次运行会构建工具镜像并下载依赖。前端可另开终端进入 `web/`，执行 `pnpm install --frozen-lockfile` 和 `pnpm dev:antd`。
+脚本启动 PostgreSQL 和 Redis，等待就绪后用 Air 运行 API。API 在监听前自动迁移。首次运行会构建工具镜像并下载依赖。前端在 `Stars-Admin-Web` 根目录执行 `pnpm install --frozen-lockfile` 和 `pnpm dev`，默认端口 `9527`。
 
 本地开发首次登录使用 `admin` / `123456`，按页面提示填写验证码并修改初始密码。也可在首次初始化前通过 `STARS_SEED_ADMIN_PASSWORD` 提供自定义初始密码，至少 12 个字符、最多 72 字节。重复初始化保留已有密码、状态和授权。
 
@@ -181,7 +181,7 @@ CI 定义 lint/test/migrate/swag/vuln 五个 job，并保存覆盖率与 Swagger
 
 ### 前端测试
 
-在 `web/` 安装锁定依赖后，执行 `pnpm --filter @vben/web-antd run typecheck`、`pnpm lint`、`pnpm test:unit` 和 `pnpm build:antd`。认证、权限、代理和文件操作还需启动开发 API 做联调。
+在 `Stars-Admin-Web` 安装锁定依赖后，执行 `pnpm typecheck`、`pnpm exec vp lint`、`pnpm exec eslint .` 和 `pnpm build`。认证、权限、代理和文件操作还需启动开发 API 联调。
 
 ## 配置
 
@@ -211,7 +211,7 @@ CI 定义 lint/test/migrate/swag/vuln 五个 job，并保存覆盖率与 Swagger
 docker build -f deployments/Dockerfile -t stars-admin:local .
 ```
 
-后端镜像构建排除 `web/`，前端独立构建和部署。
+前端和后端分别构建和部署。
 
 [compose.prod.yaml](./deployments/compose.prod.yaml) 提供连接外部 PostgreSQL/Redis 的单实例示例。使用前需提供以下环境变量：
 
@@ -239,7 +239,7 @@ unset STARS_SEED_ADMIN_PASSWORD
 docker compose -f deployments/compose.prod.yaml up -d --wait api
 ```
 
-生产镜像为非 root scratch，Compose 通过 `stars-admin probe` 等待就绪。Swagger 和本地代码生成关闭，上传和日志持久化，临时文件写入 tmpfs。API 默认仅绑定宿主 127.0.0.1。前端在 `web/` 运行 `pnpm build:antd` 后，将 `web/apps/web-antd/dist/` 部署到静态站点，由 HTTPS 反向代理把同源 `/api` 转发给后端，保留路径前缀。
+生产镜像为非 root scratch，Compose 通过 `stars-admin probe` 等待就绪。Swagger 和本地代码生成关闭，上传和日志持久化，临时文件写入 tmpfs。API 默认仅绑定宿主 127.0.0.1。在 `Stars-Admin-Web` 根目录运行 `pnpm build`，将 `dist/` 部署到静态站点，由 HTTPS 反向代理把同源 `/api` 转发给后端并保留路径前缀。配置页面路径回退到 `index.html`。
 
 ## 项目结构
 

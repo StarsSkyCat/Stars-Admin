@@ -85,17 +85,19 @@ INSERT INTO initial_menu (id, parent_id, name, type, path, legacy_path, componen
     (251, 109, '日志审计-loginExport', 3, NULL, NULL, NULL, 'sys:audit:loginExport'),
     (252, 109, '日志审计-onlineList', 3, NULL, NULL, NULL, 'sys:audit:onlineList'),
     (253, 109, '日志审计-forceLogout', 3, NULL, NULL, NULL, 'sys:audit:forceLogout'),
-    (110, 0, '定时任务', 2, '/job/task', NULL, NULL, NULL),
+    (113, 0, '任务调度', 1, '/job', NULL, NULL, NULL),
+    (114, 0, '开发工具', 1, '/gen', NULL, NULL, NULL),
+    (110, 113, '定时任务', 2, '/job/task', NULL, NULL, NULL),
     (254, 110, '定时任务-list', 3, NULL, NULL, NULL, 'job:task:list'),
     (255, 110, '定时任务-get', 3, NULL, NULL, NULL, 'job:task:get'),
     (256, 110, '定时任务-add', 3, NULL, NULL, NULL, 'job:task:add'),
     (257, 110, '定时任务-edit', 3, NULL, NULL, NULL, 'job:task:edit'),
     (258, 110, '定时任务-remove', 3, NULL, NULL, NULL, 'job:task:remove'),
     (259, 110, '定时任务-run', 3, NULL, NULL, NULL, 'job:task:run'),
-    (111, 0, '任务日志', 2, '/job/log', NULL, NULL, NULL),
+    (111, 113, '任务日志', 2, '/job/log', NULL, NULL, NULL),
     (260, 111, '任务日志-list', 3, NULL, NULL, NULL, 'job:log:list'),
     (261, 111, '任务日志-remove', 3, NULL, NULL, NULL, 'job:log:remove'),
-    (112, 0, '代码生成', 2, '/gen/table', NULL, NULL, NULL),
+    (112, 114, '代码生成', 2, '/gen/table', NULL, NULL, NULL),
     (262, 112, '代码生成-list', 3, NULL, NULL, NULL, 'gen:table:list'),
     (263, 112, '代码生成-get', 3, NULL, NULL, NULL, 'gen:table:get'),
     (264, 112, '代码生成-import', 3, NULL, NULL, NULL, 'gen:table:import'),
@@ -104,7 +106,7 @@ INSERT INTO initial_menu (id, parent_id, name, type, path, legacy_path, componen
     (267, 112, '代码生成-preview', 3, NULL, NULL, NULL, 'gen:table:preview'),
     (268, 112, '代码生成-gen', 3, NULL, NULL, NULL, 'gen:table:gen');
 
--- 兼容旧种子的雪花 ID 和用户、部门旧路径。子节点沿用实际父级 ID。
+-- 兼容旧种子的雪花 ID、旧路径以及原先位于根级的任务和生成器页面。
 CREATE TEMP TABLE initial_menu_resolved ON COMMIT DROP AS
 WITH RECURSIVE parents (id, actual_id, actual_parent_id, exists_in_db, deleted) AS (
     SELECT 0::bigint, 0::bigint, 0::bigint, true, false
@@ -118,7 +120,10 @@ WITH RECURSIVE parents (id, actual_id, actual_parent_id, exists_in_db, deleted) 
         FROM sys_menu menu
         WHERE (seed.perm IS NOT NULL AND menu.perm = seed.perm)
            OR (seed.perm IS NULL AND menu.parent_id = parent.actual_id AND menu.path IN (seed.path, seed.legacy_path))
-        ORDER BY menu.id
+           OR (seed.parent_id IN (113, 114) AND seed.type = 2 AND menu.type = 2 AND menu.path = seed.path)
+        ORDER BY (seed.perm IS NULL AND menu.parent_id = parent.actual_id) DESC,
+                 (seed.parent_id IN (113, 114) AND menu.parent_id = 0) DESC,
+                 menu.id
         LIMIT 1
     ) existing ON true
     WHERE NOT parent.deleted
@@ -130,6 +135,19 @@ SELECT resolved.actual_id, resolved.actual_parent_id, seed.name, seed.type, seed
 FROM initial_menu_resolved resolved
 JOIN initial_menu seed USING (id)
 WHERE NOT resolved.exists_in_db;
+
+-- 将旧种子中仍在根级的页面挂到对应目录，沿用原页面和按钮的授权关联。
+UPDATE sys_menu AS menu
+SET parent_id = resolved.actual_parent_id
+FROM initial_menu_resolved AS resolved
+JOIN initial_menu AS seed USING (id)
+WHERE seed.parent_id IN (113, 114)
+  AND seed.type = 2
+  AND resolved.exists_in_db
+  AND menu.id = resolved.actual_id
+  AND menu.parent_id = 0
+  AND menu.type = 2
+  AND menu.deleted_at IS NULL;
 
 -- 只为本次创建的管理员角色初始化菜单授权，已有角色的授权保持原状。
 WITH new_role AS (
