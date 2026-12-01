@@ -38,7 +38,12 @@ func TestSwaggerStructureAndProtectedOperations(t *testing.T) {
 	if auth.Type != "apiKey" || auth.In != "header" || auth.Name != "Authorization" {
 		t.Fatal("BearerAuth 声明缺失")
 	}
-	for _, path := range []string{"/sys/users", "/sys/roles", "/job/tasks", "/job/logs", "/gen/tables/{id}/generate"} {
+	for path := range doc.Paths {
+		if strings.HasPrefix(path, "/gen/") {
+			t.Fatalf("Swagger 仍声明已移除的接口 %s", path)
+		}
+	}
+	for _, path := range []string{"/sys/users", "/sys/roles", "/job/tasks", "/job/logs"} {
 		ops := doc.Paths[path]
 		if len(ops) == 0 {
 			t.Fatalf("缺少核心接口 %s", path)

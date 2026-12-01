@@ -13,7 +13,6 @@ import (
 	"github.com/StarsSkyCat/Stars-Admin/internal/core/database"
 	coreredis "github.com/StarsSkyCat/Stars-Admin/internal/core/redis"
 	"github.com/StarsSkyCat/Stars-Admin/internal/core/server"
-	"github.com/StarsSkyCat/Stars-Admin/internal/modules/gen"
 	"github.com/StarsSkyCat/Stars-Admin/internal/modules/job"
 	"github.com/StarsSkyCat/Stars-Admin/internal/modules/sys"
 	"github.com/StarsSkyCat/Stars-Admin/pkg/snowflake"
@@ -75,13 +74,9 @@ func New(ctx context.Context, cfg *config.Config, log *zap.Logger) (application 
 	if err != nil {
 		return nil, err
 	}
-	generated, err := gen.New(deps, a.system.Guards())
-	if err != nil {
-		return nil, err
-	}
 	a.jobs = job.New(ctx, deps, a.system.Guards(), registry)
 	a.cleanup.Add(a.jobs.Close)
-	a.router, err = NewRouter(cfg, log, a.cache, a.Ready, a.system, a.jobs, generated)
+	a.router, err = NewRouter(cfg, log, a.cache, a.Ready, a.system, a.jobs)
 	if err != nil {
 		return nil, err
 	}

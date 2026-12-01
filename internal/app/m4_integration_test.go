@@ -22,11 +22,12 @@ func TestM4JobRoutesExecutionLogsAndGlobalAdminBoundary(t *testing.T) {
 	admin := loginUser(t, a, "admin", changedPassword)
 	requireCode(t, callAPI(t, a, "GET", "/api/job/tasks", nil, ""), 401, 2000)
 	role := objectID(t, callAPI(t, a, "POST", "/api/sys/roles", map[string]string{"name": "工具读者", "code": "tools_reader"}, admin.AccessToken))
-	grantPermissions(t, a, admin, role, "job:task:list", "job:task:run", "job:log:list", "gen:table:list", "gen:table:gen")
+	grantPermissions(t, a, admin, role, "job:task:list", "job:task:run", "job:log:list")
 	_, member := createMember(t, a, admin, "tools_reader", "", role)
-	for _, path := range []string{"/api/job/tasks", "/api/job/logs", "/api/gen/tables", "/api/gen/tables/db"} {
+	for _, path := range []string{"/api/job/tasks", "/api/job/logs"} {
 		requireCode(t, callAPI(t, a, "GET", path, nil, member.AccessToken), 403, 2004)
 	}
+	requireCode(t, callAPI(t, a, "GET", "/api/gen/tables", nil, admin.AccessToken), 404, 1001)
 	in := map[string]any{"name": "验收任务", "cron": "0 0 0 1 1 *", "target": "demoTask", "params": `{"message":"private-message","delayMs":300}`}
 	for _, bad := range []map[string]any{{"name": "错误目标", "cron": "0 0 0 1 1 *", "target": "sh"}, {"name": "错误Cron", "cron": "* * * * *", "target": "demoTask"}, {"name": "非法参数", "cron": "* * * * * *", "target": "demoTask", "params": `{"password":"hidden"}`}, {"name": "绕过暂停", "cron": "* * * * * *", "target": "demoTask", "status": 1}} {
 		requireCode(t, callAPI(t, a, "POST", "/api/job/tasks", bad, admin.AccessToken), 400, 1000)

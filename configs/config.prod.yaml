@@ -16,4 +16,4 @@ swagger:
 cors:
   origins: []                # 默认不允许跨域；按需通过 STARS_CORS_ORIGINS 配明确来源，禁止 *。
 # 生产部署还需配置数据库/Redis地址、密码、雪花节点、文件/日志目录等，见根目录 README。
-# gen.local_enabled 沿用 false，生产校验禁止 true；Redis 必须处于受保护的专用网络。
+# Redis 必须处于受保护的专用网络。

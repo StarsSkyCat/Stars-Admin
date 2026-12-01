@@ -27,7 +27,7 @@ runtime() {
         -e APP_ENV=prod -e STARS_DATABASE_HOST=postgres \
         -e STARS_DATABASE_DBNAME -e STARS_DATABASE_PASSWORD -e STARS_JWT_SECRET \
         -e STARS_DATABASE_SSLMODE=disable \
-        -e STARS_REDIS_TIMEOUT=invalid -e STARS_JWT_ACCESS_TTL=invalid -e STARS_APP_READ_TIMEOUT=invalid -e STARS_JOB_TIMEOUT=invalid -e STARS_GEN_LOCAL_ENABLED=invalid "$@"
+        -e STARS_REDIS_TIMEOUT=invalid -e STARS_JWT_ACCESS_TTL=invalid -e STARS_APP_READ_TIMEOUT=invalid -e STARS_JOB_TIMEOUT=invalid "$@"
 }
 # 故意提供不可达 Redis，证明迁移入口不依赖 Redis。
 runtime -e STARS_REDIS_ADDR=unreachable.invalid:6379 -e STARS_SEED_ADMIN_PASSWORD stars-admin:smoke migrate up
@@ -36,7 +36,6 @@ runtime -e STARS_REDIS_ADDR=unreachable.invalid:6379 stars-admin:smoke migrate d
 runtime -e STARS_REDIS_ADDR=unreachable.invalid:6379 stars-admin:smoke migrate up
 # 仅隔离冒烟项目关闭图片验证码，正式迁移默认开启。
 compose exec -T postgres psql -U stars -d stars_admin_smoke -v ON_ERROR_STOP=1 -c "UPDATE sys_config SET value='false' WHERE key='sys.account.captchaEnabled'"
-compose exec -T postgres psql -U stars -d stars_admin_smoke -v ON_ERROR_STOP=1 < scripts/m4-smoke-fixture.sql
 
 docker run -d --name stars-admin-smoke-api --network stars-admin-smoke_default \
     --mount type=volume,source=stars-admin-smoke-uploads,target=/app/uploads \
@@ -72,4 +71,4 @@ test "$(docker inspect --format '{{.State.ExitCode}}' stars-admin-smoke-api)" = 
 test "$(compose exec -T postgres psql -U stars -d stars_admin_smoke -At -c "SELECT count(*) FROM job_log WHERE name='shutdown-smoke' AND status=2 AND error_msg='canceled' AND params NOT LIKE '%smoke-secret-not-for-logs%'")" = "1"
 docker logs stars-admin-smoke-api
 ./scripts/restore-smoke.sh stars-admin-smoke
-printf '%s\n' '生产镜像、迁移独立性、认证与幂等初始化、Swagger 关闭、M4 ZIP 与任务取消日志排空及 SIGTERM 冒烟通过'
+printf '%s\n' '生产镜像、迁移独立性、认证与幂等初始化、Swagger 关闭、任务取消日志排空及 SIGTERM 冒烟通过'

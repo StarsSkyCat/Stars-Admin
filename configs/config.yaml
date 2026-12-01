@@ -82,10 +82,3 @@ file:
 # 任务函数必须在 app 显式注册，不能执行任意 Shell 或动态脚本。
 job:
   timeout: 30s               # 单次任务 context 超时，最大 1h；目标函数必须响应取消。
-
-# 生成器只读取允许范围中的普通业务表，不修改源表或自动装配代码。
-gen:
-  schema: public             # 当前仅允许 public schema。
-  allowed_prefixes: ["biz_", "demo_"] # 业务表前缀；系统表仍会被排除。
-  local_enabled: false       # 默认仅 ZIP；本地输出须显式开启，生产禁止开启。
-  output_root: .generated    # 固定本地输出根目录，拒绝越界、符号链接和覆盖已有文件。

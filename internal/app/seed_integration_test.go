@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/StarsSkyCat/Stars-Admin/internal/core/database"
+	"github.com/StarsSkyCat/Stars-Admin/internal/testutil"
 	"github.com/StarsSkyCat/Stars-Admin/pkg/hash"
 	"go.uber.org/zap"
 )
@@ -38,7 +39,7 @@ func TestInitialDataMigrationPreservesExistingRecords(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	migrate("down", "")
+	testutil.RollbackToSchemaBaseline(t, cfg, db.ORM)
 	clear()
 	migrate("up", firstPassword)
 	encoded, err := hash.Password(changedPassword, 4)
@@ -61,7 +62,7 @@ func TestInitialDataMigrationPreservesExistingRecords(t *testing.T) {
 	if err := db.ORM.Exec("UPDATE sys_user SET status=2,password=?,pwd_updated_at=? WHERE id=1", encoded, time.Now().UTC()).Error; err != nil {
 		t.Fatal(err)
 	}
-	migrate("down", "")
+	testutil.RollbackToSchemaBaseline(t, cfg, db.ORM)
 	migrate("up", "")
 	var userMenuCount int64
 	if err := db.ORM.Table("sys_menu").Where("path IN ?", []string{"/system/user", "/system/users"}).Count(&userMenuCount).Error; err != nil || userMenuCount != 1 {
@@ -89,7 +90,7 @@ func TestInitialDataMigrationPreservesExistingRecords(t *testing.T) {
 			t.Fatal("重复迁移恢复了已经撤销的授权")
 		}
 	}
-	migrate("down", "")
+	testutil.RollbackToSchemaBaseline(t, cfg, db.ORM)
 	clear()
 	if err := db.ORM.Exec("INSERT INTO sys_user(id,username,nickname,password) VALUES(1,'occupied','占用','hash')").Error; err != nil {
 		t.Fatal(err)
@@ -131,9 +132,7 @@ func TestDevelopmentMigrationInitialPassword(t *testing.T) {
 	if err := db.ORM.Exec("TRUNCATE sys_dept,sys_user,sys_role,sys_menu,sys_dict_type,sys_config,sys_login_log,casbin_rule CASCADE").Error; err != nil {
 		t.Fatal(err)
 	}
-	if err := database.Migrate(t.Context(), cfg, "down", ""); err != nil {
-		t.Fatal(err)
-	}
+	testutil.RollbackToSchemaBaseline(t, cfg, db.ORM)
 	development := *cfg
 	development.App.Env = "dev"
 	development.Redis.KeyPrefix += "dev:"

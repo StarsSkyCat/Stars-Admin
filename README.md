@@ -1,6 +1,6 @@
 # Stars-Admin
 
-Stars-Admin 是基于 Go、Gin、GORM、PostgreSQL 和 Redis 的模块化中后台后端框架，提供认证授权、系统管理、定时任务和代码生成能力，可作为业务后台的开发基础。
+Stars-Admin 是基于 Go、Gin、GORM、PostgreSQL 和 Redis 的模块化中后台后端框架，提供认证授权、系统管理和定时任务，可作为业务后台的开发基础。
 
 Stars Admin Web 位于独立的 `Stars-Admin-Web` 仓库，采用 SoybeanAdmin 2.3 的 Naive UI 版。本地 `docs/` 提供 API 接入说明。应用、调度和授权同步按单实例设计。
 
@@ -15,7 +15,6 @@ Stars Admin Web 位于独立的 `Stars-Admin-Web` 仓库，采用 SoybeanAdmin 2
 | 文件与审计 | 文件上传/下载/删除及所有者校验、操作日志、登录日志、在线用户与强制下线 |
 | 数据处理 | 用户 Excel 导入导出、范围过滤、批量操作事务校验 |
 | 定时任务 | UTC 六位 Cron、白名单函数、启停、手动执行、并发门禁、执行日志 |
-| 代码生成 | PG 业务表元数据、字段配置/同步、CRUD 模板、预览、ZIP 下载及受控本地输出 |
 | 工程质量 | 统一响应、请求日志、健康检查、Swagger、版本化迁移、race 测试、覆盖率与漏洞扫描 |
 
 ## 环境要求
@@ -118,11 +117,11 @@ make run
 3. 首次登录后调用 `PUT /api/sys/auth/password` 修改密码，再重新登录。首登令牌仅允许本人 profile/password/logout；改密会撤销全部会话。
 4. 后续请求携带 `Authorization: Bearer <accessToken>`；Swagger 中填入完整的 `Bearer <accessToken>`。Refresh 令牌只用于刷新接口。
 
-API 使用 `/api` 前缀，JSON 字段为小驼峰，普通响应格式为 `{code,msg,data}`。ID 与 ID 列表使用十进制字符串，时间采用 UTC/RFC3339；文件、Excel、ZIP 成功时返回二进制流。分页默认 `page=1&pageSize=20`，上限 100；排序及查询运算符由服务端白名单控制。
+API 使用 `/api` 前缀，JSON 字段为小驼峰，普通响应格式为 `{code,msg,data}`。ID 与 ID 列表使用十进制字符串，时间采用 UTC/RFC3339；文件和 Excel 下载成功时返回二进制流。分页默认 `page=1&pageSize=20`，上限 100；排序及查询运算符由服务端白名单控制。
 
 失败响应保留原有 HTTP 状态和数字 `code`，`msg` 提供安全的英文说明。前端按稳定码翻译提示，并保留 `X-Request-Id` 供排查。
 
-用户/部门管理对持相应权限的普通角色开放，并应用数据范围；全局角色、菜单、岗位、字典、参数、审计、job/gen 管理仅有效 admin 可用。按类型查询启用字典项允许登录用户访问。
+用户/部门管理对持相应权限的普通角色开放，并应用数据范围；全局角色、菜单、岗位、字典、参数、审计、任务调度管理仅有效 admin 可用。按类型查询启用字典项允许登录用户访问。
 
 ## 测试与检查
 
@@ -175,7 +174,7 @@ make coverage
 make test-migrate check-swag vuln
 ```
 
-集成测试会执行迁移回退和数据清理，只允许 `APP_ENV=test`、库名 `stars_admin_test` 的隔离环境。生成器验收会在临时模块实际执行 build/lint/race/swag 与 PG/Casbin 行为测试。
+集成测试会执行迁移回退和数据清理，只允许 `APP_ENV=test`、库名 `stars_admin_test` 的隔离环境。
 
 CI 定义 lint/test/migrate/swag/vuln 五个 job，并保存覆盖率与 Swagger artifact；工作区及可见 Git 历史的敏感信息规则扫描入口为 `./scripts/secret-scan.sh`。
 
@@ -198,10 +197,11 @@ CI 定义 lint/test/migrate/swag/vuln 五个 job，并保存覆盖率与 Swagger
 |---|---|
 | [000005_schema.sql](./migrations/000005_schema.sql) | 表、索引、约束和结构回退 |
 | [000006_data.sql](./migrations/000006_data.sql) | 管理员、角色与授权、菜单、字典、系统参数等基础数据 |
+| [000007_remove_codegen.up.sql](./migrations/000007_remove_codegen.up.sql) | 移除代码生成配置表、菜单和授权 |
 
-迁移命令从两个文件中分别读取升级 SQL 和注释内的回退 SQL，同时维护 `schema_migrations` 版本记录。空库依次应用第 5、6 版，已在第 5 版的库只执行第 6 版，已在第 6 版的库可直接使用。第 1—4 版的库先用包含旧迁移的版本升级到第 5 版，例如提交 `b4f8e3e`。所有环境都关闭 GORM AutoMigrate。
+迁移命令按顺序执行内嵌 SQL，并维护 `schema_migrations`。空库依次应用第 5、6、7 版，已在第 6 版的库只执行第 7 版。第 1—4 版的库先用包含旧迁移的版本升级到第 5 版，例如提交 `b4f8e3e`。所有环境都关闭 GORM AutoMigrate。
 
-开发环境的 `serve` 自动执行 `migrate up`，生产环境由部署流程显式执行。迁移无需 Redis。`migrate down` 每次回退一版。从第 6 版回退时保留现有数据，从第 5 版回退会删除业务表及数据。
+开发环境的 `serve` 自动执行 `migrate up`，生产环境由部署流程显式执行。迁移无需 Redis。`migrate down` 每次回退一版。第 7 版回退只重建空配置表，已清除的代码生成数据需从备份恢复。从第 6 版回退时保留现有数据，从第 5 版回退会删除业务表及数据。
 
 ## 生产部署
 
@@ -239,7 +239,7 @@ unset STARS_SEED_ADMIN_PASSWORD
 docker compose -f deployments/compose.prod.yaml up -d --wait api
 ```
 
-生产镜像为非 root scratch，Compose 通过 `stars-admin probe` 等待就绪。Swagger 和本地代码生成关闭，上传和日志持久化，临时文件写入 tmpfs。API 默认仅绑定宿主 127.0.0.1。在 `Stars-Admin-Web` 根目录运行 `pnpm build`，将 `dist/` 部署到静态站点，由 HTTPS 反向代理把同源 `/api` 转发给后端并保留路径前缀。配置页面路径回退到 `index.html`。
+生产镜像为非 root scratch，Compose 通过 `stars-admin probe` 等待就绪。Swagger 关闭，上传和日志持久化，临时文件写入 tmpfs。API 默认仅绑定宿主 127.0.0.1。在 `Stars-Admin-Web` 根目录运行 `pnpm build`，将 `dist/` 部署到静态站点，由 HTTPS 反向代理把同源 `/api` 转发给后端并保留路径前缀。配置页面路径回退到 `index.html`。
 
 ## 项目结构
 
@@ -248,7 +248,7 @@ cmd/server/          唯一应用入口，构建 stars-admin（serve、migrate�
 configs/             YAML 配置与 Casbin 模型
 internal/app/        路由、依赖装配与生命周期
 internal/core/       配置、数据库、认证基础能力、中间件、调度等
-internal/modules/    sys / job / gen 业务模块
+internal/modules/    sys / job 业务模块
 pkg/                 通用工具
 migrations/          PostgreSQL 版本化 SQL 迁移
 scripts/             开发脚本、生产镜像冒烟客户端和覆盖率工具
@@ -262,7 +262,6 @@ deployments/         Dockerfile 与 Compose
 - 单应用/调度实例、单 Redis；不支持多副本策略同步、跨实例任务防重或 Redis Cluster 跨槽 Lua。
 - 任务仅调用显式注册的函数，必须配合 context 取消；日志为有界队列的尽力审计。
 - 普通字典/参数缓存有 TTL 陈旧窗口，安全认证参数不依赖普通缓存放行。
-- 生成器只支持已登记 Base、类型及单 bigint 雪花主键的业务表；凭证字段名称拦截不能替代人工审查。默认 ZIP，local 默认关闭且生产禁用，产物需审核后手工接入。
 - 文件按所有者校验，同 hash 只在同一所有者内去重；admin 的管理权限仍需经过认证与首登改密。
 
 版本功能及已知限制见 [CHANGELOG](./CHANGELOG.md)，许可见 [LICENSE](./LICENSE)。

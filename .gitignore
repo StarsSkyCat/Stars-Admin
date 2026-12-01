@@ -11,9 +11,6 @@
 /.env
 /coverage.out
 
-# 开发环境的代码生成输出
-/.generated/
-
 # 前端依赖、构建产物和缓存
 /web/**/node_modules
 /web/**/.DS_Store

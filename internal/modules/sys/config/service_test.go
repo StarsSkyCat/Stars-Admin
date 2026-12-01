@@ -25,9 +25,7 @@ func TestSettingsDefaultsAndStrictTypes(t *testing.T) {
 	if err != nil || !settings.CaptchaEnabled || !settings.MultiLogin || settings.MaxSessions != 5 || settings.PasswordRetryLimit != 5 || settings.LockMinutes != 10 {
 		t.Fatal("缺失参数的安全默认值错误")
 	}
-	if err := database.Migrate(t.Context(), cfg, "down", ""); err != nil {
-		t.Fatal(err)
-	}
+	testutil.RollbackToSchemaBaseline(t, cfg, deps.DB)
 	if err := database.Migrate(t.Context(), cfg, "up", ""); err != nil {
 		t.Fatal(err)
 	}

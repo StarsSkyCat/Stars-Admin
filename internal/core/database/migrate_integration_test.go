@@ -63,8 +63,8 @@ func TestMigrationLifecycleAndConstraints(t *testing.T) {
 	if err := CheckMigrations(ctx, connection.SQL); err != nil {
 		t.Fatal(err)
 	}
-	// 从数据版回退只回退版本记录，回退结构基线会清空业务表。
-	for _, expected := range []int64{schemaBaselineVersion, 0} {
+	// 逐版回退至空库，回退结构基线时清空业务表。
+	for _, expected := range []int64{initialDataVersion, schemaBaselineVersion, 0} {
 		if err := Migrate(ctx, cfg, "down", ""); err != nil {
 			t.Fatal(err)
 		}
@@ -76,12 +76,13 @@ func TestMigrationLifecycleAndConstraints(t *testing.T) {
 	if err := Migrate(ctx, cfg, "up", initialPassword); err != nil {
 		t.Fatal(err)
 	}
+	assertCodegenRemoved(t, ctx, connection)
 	var count int
 	var encoded string
 	if err := connection.SQL.QueryRowContext(ctx, "SELECT password FROM sys_user WHERE id=1 AND pwd_updated_at IS NULL").Scan(&encoded); err != nil || !hash.Match(encoded, initialPassword) {
 		t.Fatalf("未创建需要首登改密的管理员：%v", err)
 	}
-	if err := connection.SQL.QueryRowContext(ctx, "SELECT count(*) FROM sys_role_menu WHERE role_id=1").Scan(&count); err != nil || count != 81 {
+	if err := connection.SQL.QueryRowContext(ctx, "SELECT count(*) FROM sys_role_menu WHERE role_id=1").Scan(&count); err != nil || count != 74 {
 		t.Fatalf("管理员菜单授权数量错误：%d，%v", count, err)
 	}
 	if err := connection.SQL.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'sys_%'").Scan(&count); err != nil || count != 16 {
@@ -128,7 +129,7 @@ func TestMigrationLifecycleAndConstraints(t *testing.T) {
 	for _, state := range []struct {
 		version int
 		dirty   bool
-	}{{1, true}, {-1, true}, {initialDataVersion + 1, false}} {
+	}{{1, true}, {-1, true}, {int(status.Expected) + 1, false}} {
 		if _, err := connection.SQL.ExecContext(ctx, "UPDATE public.schema_migrations SET version=$1, dirty=$2", state.version, state.dirty); err != nil {
 			t.Fatal(err)
 		}
@@ -150,7 +151,7 @@ func TestMigrationLifecycleAndConstraints(t *testing.T) {
 	if err != nil || status.Version != 4 || status.Dirty {
 		t.Fatalf("旧库版本记录被修改：%+v，%v", status, err)
 	}
-	if _, err := connection.SQL.ExecContext(ctx, "UPDATE public.schema_migrations SET version=$1, dirty=false", initialDataVersion); err != nil {
+	if _, err := connection.SQL.ExecContext(ctx, "UPDATE public.schema_migrations SET version=$1, dirty=false", status.Expected); err != nil {
 		t.Fatal(err)
 	}
 	if err := Migrate(ctx, cfg, "down", ""); err != nil {
@@ -159,13 +160,65 @@ func TestMigrationLifecycleAndConstraints(t *testing.T) {
 	if err := CheckMigrations(ctx, connection.SQL); err == nil {
 		t.Fatal("回退后不能就绪")
 	}
+	// 模拟已应用旧版种子的数据库，保留自定义 ID、操作授权与生成配置。
+	for _, query := range []string{
+		`INSERT INTO sys_menu(id,parent_id,name,type,path,component,perm,status,visible) VALUES
+			(901,0,'旧生成页',2,'/gen/table',NULL,NULL,1,1),
+			(902,901,'旧生成按钮',3,NULL,NULL,'gen:table:list',1,1),
+			(903,0,'开发工具',1,'/gen',NULL,NULL,1,1),
+			(904,903,'隐藏的生成页',2,NULL,'gen/table/index','biz:legacy:generate',2,2),
+			(905,904,'自定义工具',2,'/custom/tool',NULL,'biz:tool:list',1,1)`,
+		"INSERT INTO sys_role_menu (id,role_id,menu_id) VALUES (901,12,901), (902,12,902), (903,12,905)",
+		`INSERT INTO casbin_rule(ptype,v0,v1) VALUES
+			('p','role:12','gen:table:list'),
+			('p','role:12','biz:legacy:generate'),
+			('p','role:12','biz:tool:list'),
+			('g','user:11','role:12')`,
+		`INSERT INTO gen_table(id,created_at,updated_at,table_name,module_name,feature_name,business_name,options)
+			VALUES (901,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,'legacy_items','business','legacy','legacy','{}')`,
+		`INSERT INTO gen_table_column(id,created_at,updated_at,table_id,column_name,db_type,go_type,go_field,json_field,
+			is_pk,is_required,is_insert,is_edit,is_list,is_query,is_nullable)
+			VALUES (901,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,901,'id','bigint','int64','ID','id',true,true,false,false,true,false,false)`,
+	} {
+		if _, err := connection.SQL.ExecContext(ctx, query); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := Migrate(ctx, cfg, "up", ""); err != nil {
 		t.Fatal(err)
 	}
+	assertCodegenRemoved(t, ctx, connection)
 	if err := CheckMigrations(ctx, connection.SQL); err != nil {
 		t.Fatal(err)
 	}
 	if err := connection.SQL.QueryRowContext(ctx, "SELECT count(*) FROM sys_user WHERE id IN (1, 11)").Scan(&count); err != nil || count != 2 {
-		t.Fatalf("基础数据回退和重跑应保留已有账号：%d，%v", count, err)
+		t.Fatalf("增量迁移回退和重跑应保留已有账号：%d，%v", count, err)
+	}
+
+	var retained bool
+	err = connection.SQL.QueryRowContext(ctx, `SELECT
+		EXISTS (SELECT FROM sys_menu WHERE id=903 AND path='/gen')
+		AND EXISTS (SELECT FROM sys_menu WHERE id=905 AND parent_id=903 AND status=2 AND visible=2)
+		AND EXISTS (SELECT FROM sys_role_menu WHERE role_id=12 AND menu_id=905)
+		AND EXISTS (SELECT FROM casbin_rule WHERE ptype='p' AND v0='role:12' AND v1='biz:tool:list')
+		AND EXISTS (SELECT FROM casbin_rule WHERE ptype='g' AND v0='user:11' AND v1='role:12')
+		AND NOT EXISTS (SELECT FROM casbin_rule WHERE v1='biz:legacy:generate')`).Scan(&retained)
+	if err != nil || !retained {
+		t.Fatalf("升级应保留无关菜单和授权，并保留继承的停用和隐藏状态：%v", err)
+	}
+}
+
+func assertCodegenRemoved(t *testing.T, ctx context.Context, connection *Connection) {
+	t.Helper()
+	var clean bool
+	err := connection.SQL.QueryRowContext(ctx, `SELECT
+		to_regclass('public.gen_table') IS NULL
+		AND to_regclass('public.gen_table_column') IS NULL
+		AND NOT EXISTS (SELECT FROM sys_menu WHERE path='/gen/table' OR component='gen/table/index' OR perm LIKE 'gen:table:%')
+		AND NOT EXISTS (SELECT FROM sys_menu WHERE id=114 AND path='/gen')
+		AND NOT EXISTS (SELECT FROM sys_role_menu WHERE menu_id IN (112,114,262,263,264,265,266,267,268,901,902,904))
+		AND NOT EXISTS (SELECT FROM casbin_rule WHERE ptype='p' AND v1 LIKE 'gen:table:%')`).Scan(&clean)
+	if err != nil || !clean {
+		t.Fatalf("代码生成相关表、菜单或授权未清理：%v", err)
 	}
 }
